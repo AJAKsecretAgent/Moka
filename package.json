@@ -1,0 +1,40 @@
+{
+  "name": "moka",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "seed:demo": "tsx --env-file-if-exists=.env.local scripts/seed-demo.ts",
+    "luxor:directory": "tsx --env-file-if-exists=.env.local scripts/luxor-directory.ts",
+    "luxor:image": "tsx --env-file-if-exists=.env.local luxor/image/build-template.ts"
+  },
+  "dependencies": {
+    "@luxorai/sandbox": "^1.12.2",
+    "@supabase/supabase-js": "^2.120.1",
+    "@vercel/functions": "^4.0.1",
+    "maplibre-gl": "^6.22.0",
+    "next": "^16.5.2",
+    "openai": "^7.74.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.2",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
