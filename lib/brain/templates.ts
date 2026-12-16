@@ -21,7 +21,7 @@ function kindNoun(kind: Kind | null | undefined): string {
 
 export const T = {
   welcome:
-    "Hey, I'm Moka. I set up coffee chats between founders and engineers near you, no resumes. Are you a founder or an engineer, and what are you after: coffee, a cofounder, or hiring?",
+    "Hey, I'm Moka. I set up coffee chats between founders and engineers near you, no resumes. Stay with me to the end (about 2 minutes) and you're in the Moka Builder Database.\n\nFirst: are you a founder or an engineer, and what are you after: coffee, a cofounder, or hiring?",
   askKindAgain: "Quick one first: are you a founder or an engineer? And is it coffee, a cofounder, or hiring?",
   askSite: "Nice. Send me your startup's site (or GitHub/LinkedIn) and the neighborhood or city you're in.",
   /** One message: the whole vibe check. */
