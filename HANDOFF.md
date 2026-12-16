@@ -4,6 +4,18 @@ Written Tue 15 Dec 2026 so the build can continue on another machine. The work s
 
 Read `PLAN (2).md` first. It is the spec. This file records what exists, what was decided while building, what the vendor docs said that differs from the plan, and what is left, in order.
 
+## Update, later on Tue 15 Dec 2026 (second machine)
+
+Steps 1 to 12 of "Remaining work" below are done in code. Typecheck, lint, 24 tests (matcher, brain flow on the in-memory store, webhook signature and parsing, redaction, rate limits) and the build pass. The built app was started with no env file and the browser tester was walked over HTTP from START to the simulated group with a real spots poll and `spin`; `/api/health` and `/api/turns` answer, and `/api/brain` returns 429 on the 31st turn in an hour and on a 501-character message. The page was checked in headless Edge, including the map.
+
+Found and fixed while verifying:
+- The map stayed blank: Next bundles maplibre-gl 6 away from its worker file. `postinstall`/`predev`/`prebuild` copy the worker to `public/` and `MapView` calls `setWorkerUrl`.
+- The 10-second page refresh rebuilt the map each time; it is now created once and only its data changes.
+- Overpass was overloaded and both mirrors were broken, so spots fall back to a Nominatim box search, filtered to the 1.5 km circle.
+- "no site yet, Palo Alto" parsed as the place "no yet, Palo Alto"; such phrasing is stripped, and a place that does not geocode is retried by its comma parts.
+
+**Not run yet, because they need accounts and keys:** Supabase (the migration has still never run against a database, so the `SupabaseStore` and the SQL functions are untested), the Linq webhook and every Linq call, a Luxor sandbox run and `npm run luxor:image`, OpenAI parsing and embeddings, and the Merry Shipmas calls. Expect the first live run of each to need small fixes. Everything in "Things only a person can do" is still open, and the `proof/` files are templates with the pending items marked.
+
 ## Start here on the new machine
 
 ```bash

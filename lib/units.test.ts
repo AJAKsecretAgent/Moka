@@ -1,0 +1,107 @@
+import { createHmac } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { MemoryStore } from "./db";
+import { findUrl, parseSiteAndPlace } from "./brain/intents";
+import { classify } from "./brain/intents";
+import { parseInbound, verifyWebhook } from "./linq";
+import { checkTurnLimits, LIMITS, takeEnrichSlot } from "./rateLimit";
+import { redact, redactPhone } from "./redact";
+import { domainRules } from "./luxor";
+import { pickSpots } from "./spots";
+
+delete process.env.OPENAI_API_KEY;
+
+describe("redact", () => {
+  it("masks phones, emails, names and personal links", () => {
+    expect(redactPhone("+14155550142")).toBe("+1••••••••42");
+    const out = redact("Priya Shah at priya@acme.com, +1 415 555 0142, https://linkedin.com/in/priya and https://acme.com/careers", ["Priya Shah"]);
+    expect(out).not.toMatch(/Priya|priya@|0142|linkedin/);
+    expect(out).toContain("P.");
+    expect(out).toContain("•••@acme.com");
+    expect(out).toContain("acme.com");
+  });
+});
+
+describe("webhook", () => {
+  const secret = `whsec_${Buffer.from("test-secret-key").toString("base64")}`;
+  const body = JSON.stringify({ event_type: "message.received", data: {} });
+  const sign = (id: string, ts: string) =>
+    createHmac("sha256", Buffer.from("test-secret-key")).update(`${id}.${ts}.${body}`).digest("base64");
+
+  it("accepts a valid signature and rejects bad, old or unsigned ones", () => {
+    const now = 1_800_000_000;
+    const headers = (sig: string, ts = String(now)) =>
+      new Headers({ "webhook-id": "msg_1", "webhook-timestamp": ts, "webhook-signature": sig });
+    expect(verifyWebhook(body, headers(`v1,${sign("msg_1", String(now))}`), secret, now)).toBe(true);
+    expect(verifyWebhook(body, headers(`v1,bad v1,${sign("msg_1", String(now))}`), secret, now)).toBe(true);
+    expect(verifyWebhook(body, headers("v1,AAAA"), secret, now)).toBe(false);
+    expect(verifyWebhook(body, headers(`v1,${sign("msg_1", String(now - 600))}`, String(now - 600)), secret, now)).toBe(false);
+    expect(verifyWebhook(body, headers(`v1,${sign("msg_1", String(now))}`), undefined, now)).toBe(false);
+  });
+
+  it("parses both webhook versions", () => {
+    const v2026 = parseInbound({
+      event_type: "message.received",
+      data: {
+        id: "m1",
+        direction: "inbound",
+        chat: { id: "c1", is_group: false },
+        sender_handle: { handle: "+14155550100", is_me: false },
+        parts: [{ type: "text", value: "START" }],
+      },
+    });
+    expect(v2026).toMatchObject({ messageId: "m1", chatId: "c1", sender: "+14155550100", text: "START", fromMe: false, isGroup: false });
+    const v2025 = parseInbound({
+      event_type: "message.received",
+      data: { chat_id: "c2", from: "+14155550101", is_from_me: true, is_group: true, message: { id: "m2", parts: [{ type: "text", value: "hi" }] } },
+    });
+    expect(v2025).toMatchObject({ messageId: "m2", chatId: "c2", fromMe: true, isGroup: true, text: "hi" });
+    expect(parseInbound({ event_type: "message.delivered", data: {} })).toBeNull();
+  });
+});
+
+describe("rate limits", () => {
+  it("blocks past 30 turns per session per hour", async () => {
+    const store = new MemoryStore();
+    for (let i = 0; i < LIMITS.turnsPerSessionPerHour; i++) expect((await checkTurnLimits(store, "s", "ip")).ok).toBe(true);
+    expect((await checkTurnLimits(store, "s", "ip")).ok).toBe(false);
+  });
+
+  it("allows one Luxor job per session", async () => {
+    const store = new MemoryStore();
+    expect(await takeEnrichSlot(store, "s", "ip")).toBe(true);
+    expect(await takeEnrichSlot(store, "s", "ip")).toBe(false);
+  });
+});
+
+describe("parsing", () => {
+  it("finds sites and places", async () => {
+    expect(findUrl("acme.dev, Palo Alto")).toBe("https://acme.dev");
+    expect(findUrl("email me at jay@acme.com")).toBeNull();
+    expect(await parseSiteAndPlace("https://acme.com and I'm in Palo Alto")).toEqual({ url: "https://acme.com", place: "Palo Alto" });
+    expect(await parseSiteAndPlace("no site yet, Mission, San Francisco")).toEqual({ url: null, place: "Mission, San Francisco" });
+    expect(await parseSiteAndPlace("no site yet, Palo Alto")).toEqual({ url: null, place: "Palo Alto" });
+    expect(await parseSiteAndPlace("stealth, based in Menlo Park")).toEqual({ url: null, place: "Menlo Park" });
+  });
+
+  it("classifies the core intents without a model", async () => {
+    expect((await classify("coffee with a founder near me this week")).intent).toBe("find_match");
+    expect(await classify("coffee with a founder near me this week")).toMatchObject({ wantKind: "founder", purpose: "coffee" });
+    expect(await classify("looking for a cofounder")).toMatchObject({ intent: "find_match", purpose: "cofounder", wantKind: null });
+    expect((await classify("yes!")).intent).toBe("answer_yes");
+    expect((await classify("nah")).intent).toBe("answer_no");
+    expect((await classify("spin")).intent).toBe("spin");
+  });
+});
+
+describe("luxor and spots helpers", () => {
+  it("allows the apex and subdomains of a site", () => {
+    expect(domainRules("https://www.acme.com/about")).toEqual(["www.acme.com", "acme.com", "**.acme.com"]);
+  });
+
+  it("picks distinct spots", () => {
+    const spots = ["a", "b", "c", "d"].map((name, i) => ({ osm_id: String(i), name, kind: "cafe" as const, lat: 0, lng: 0 }));
+    const picked = pickSpots(spots, 3);
+    expect(new Set(picked.map((spot) => spot.name)).size).toBe(3);
+  });
+});

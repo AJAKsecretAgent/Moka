@@ -1,0 +1,117 @@
+// Onboarding: two questions, then the site is read (or a one-line pitch is
+// asked for). `markReady` is the only way a user reaches `ready`, so every
+// path sets `opted_in_at` and an embedding.
+
+import type { Store } from "../db";
+import { geocode } from "../geo";
+import { embed } from "../llm";
+import { profileWords } from "../matcher/fixtures";
+import type { User } from "../types";
+import type { UserPatch } from "../db";
+import { extractName, parseKindAndPurposes, parseSiteAndPlace } from "./intents";
+import { T } from "./templates";
+import type { Action } from "./index";
+
+export type StepResult = { user: User; replies: string[]; actions: Action[] };
+
+/** Sets ready, opted_in_at and the embedding in one update. */
+export async function markReady(store: Store, user: User, patch: UserPatch = {}): Promise<User> {
+  const next = { ...user, ...patch };
+  const embedding = await embed(profileWords(next.kind, next.pitch, next.enriched));
+  return store.updateUser(user.id, {
+    ...patch,
+    embedding,
+    onboarding_step: "ready",
+    opted_in_at: next.opted_in_at ?? new Date().toISOString(),
+  });
+}
+
+/** A one-line pitch from free text: one sentence, at most 140 characters. */
+export function cleanPitch(text: string): string {
+  const first = text.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s/)[0] ?? "";
+  return first.replace(/[.!]+$/, "").slice(0, 140);
+}
+
+export async function onboard(
+  store: Store,
+  user: User,
+  text: string,
+  enrichGate: () => Promise<boolean>,
+): Promise<StepResult> {
+  const name = user.display_name ? null : extractName(text);
+  const named: UserPatch = name ? { display_name: name } : {};
+
+  switch (user.onboarding_step) {
+    case "new": {
+      // If the first text already answers question 1, skip straight to question 2.
+      const parsed = await parseKindAndPurposes(text);
+      if (parsed.kind && !/^\s*start\s*$/i.test(text)) {
+        const next = await store.updateUser(user.id, {
+          ...named,
+          kind: parsed.kind,
+          purposes: parsed.purposes.length ? parsed.purposes : ["coffee"],
+          onboarding_step: "asked_pitch",
+        });
+        return { user: next, replies: [T.askSite], actions: [] };
+      }
+      const next = await store.updateUser(user.id, { ...named, onboarding_step: "asked_kind" });
+      return { user: next, replies: [T.welcome], actions: [] };
+    }
+
+    case "asked_kind": {
+      const parsed = await parseKindAndPurposes(text);
+      if (!parsed.kind) {
+        if (Object.keys(named).length) await store.updateUser(user.id, named);
+        return { user, replies: [T.askKindAgain], actions: [] };
+      }
+      const next = await store.updateUser(user.id, {
+        display_name: user.display_name ?? parsed.name ?? null,
+        kind: parsed.kind,
+        purposes: parsed.purposes.length ? parsed.purposes : ["coffee"],
+        onboarding_step: "asked_pitch",
+      });
+      return { user: next, replies: [T.askSite], actions: [] };
+    }
+
+    case "asked_pitch": {
+      const { url, place } = await parseSiteAndPlace(text);
+      const patch: UserPatch = { ...named };
+      if (url) patch.url = url;
+      if (!place && user.lat === null) {
+        const next = await store.updateUser(user.id, patch);
+        return { user: next, replies: [T.askPlace], actions: [] };
+      }
+      if (place) {
+        // "Mission, San Francisco" first as written, then each part from the broadest.
+        const tries = [place, ...place.split(",").map((part) => part.trim()).filter(Boolean).reverse()];
+        let geo = null;
+        for (const attempt of [...new Set(tries)].slice(0, 3)) {
+          geo = await geocode(store, attempt);
+          if (geo) break;
+        }
+        if (!geo) {
+          const next = await store.updateUser(user.id, patch);
+          return { user: next, replies: [T.placeNotFound(place)], actions: [] };
+        }
+        Object.assign(patch, { lat: geo.lat, lng: geo.lng, city: geo.city ?? place });
+      }
+      const siteUrl = url ?? user.url;
+      if (siteUrl && (await enrichGate())) {
+        const next = await store.updateUser(user.id, { ...patch, onboarding_step: "enriching" });
+        return { user: next, replies: [T.reading], actions: [{ type: "start_enrich", userId: user.id }] };
+      }
+      const next = await store.updateUser(user.id, { ...patch, onboarding_step: "asked_oneliner" });
+      return { user: next, replies: [T.askOneLiner], actions: [] };
+    }
+
+    case "asked_oneliner": {
+      const pitch = cleanPitch(text);
+      if (pitch.length < 4) return { user, replies: [T.askOneLiner], actions: [] };
+      const next = await markReady(store, user, { ...named, pitch });
+      return { user: next, replies: [T.ready(next.kind, pitch)], actions: [] };
+    }
+
+    default:
+      return { user, replies: [], actions: [] };
+  }
+}

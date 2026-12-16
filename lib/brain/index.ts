@@ -1,0 +1,338 @@
+// The brain: one deterministic state machine shared by iMessage and the
+// browser tester. `handleTurn` stores the inbound turn, decides what to say
+// and returns replies plus actions. It never calls Linq; lib/brain/execute.ts
+// carries out the actions for each channel.
+
+import type { Store } from "../db";
+import { terminateSandbox } from "../luxor";
+import { haversineKm, MAX_KM, rankMatches, type Person } from "../matcher";
+import { spin } from "../spots";
+import type { Channel, LatLng, MatchRow, Purpose, User } from "../types";
+import { config } from "../config";
+import { geocode } from "../geo";
+import { classify, normalize, type Intent } from "./intents";
+import { cleanPitch, markReady, onboard } from "./onboarding";
+import { firstName, T } from "./templates";
+
+export type Action =
+  | { type: "start_enrich"; userId: string }
+  | { type: "propose_to_other"; matchId: string; toUserId: string; text: string }
+  | { type: "notify"; toUserId: string; text: string }
+  | { type: "create_group"; matchId: string }
+  | { type: "post_spin"; chatId: string; text: string };
+
+export type TurnInput = {
+  channel: Channel;
+  senderKey: string;
+  text: string;
+  /** Linq chat the message arrived in. */
+  chatId?: string | null;
+  isGroup?: boolean;
+  messageId?: string | null;
+};
+
+export type TurnResult = {
+  user: User | null;
+  replies: string[];
+  actions: Action[];
+  /** True when this Linq message id was already handled. */
+  duplicate: boolean;
+  /** True when this turn created the user. */
+  isNew: boolean;
+  /** The stored inbound turn's id. */
+  turnId: number | null;
+};
+
+export type TurnOptions = {
+  /** Asked before a Luxor job starts; false means "ask for a one-line pitch instead". */
+  enrichGate?: () => Promise<boolean>;
+  now?: Date;
+};
+
+const STALE_ENRICH_MS = 5 * 60 * 1000;
+
+export function toPerson(user: User): Person {
+  return {
+    id: user.id,
+    kind: user.kind,
+    purposes: user.purposes,
+    pitch: user.pitch,
+    enriched: user.enriched,
+    lat: user.lat,
+    lng: user.lng,
+    embedding: user.embedding,
+  };
+}
+
+function location(user: User | null): LatLng | null {
+  return user && user.lat !== null && user.lng !== null ? { lat: user.lat, lng: user.lng } : null;
+}
+
+/**
+ * The web tester matches only against demo profiles. If none sits within
+ * 15 km of the tester, move the whole demo set so its centre sits on the
+ * tester (keeping their spread), so the tester can always finish the task.
+ */
+export function anchorDemos(me: User, demos: User[]): User[] {
+  const origin = location(me);
+  const placed = demos.filter((demo) => location(demo));
+  if (!origin || placed.length === 0) return demos;
+  if (placed.some((demo) => haversineKm(origin, location(demo)!) <= MAX_KM)) return demos;
+  const centre = {
+    lat: placed.reduce((sum, demo) => sum + demo.lat!, 0) / placed.length,
+    lng: placed.reduce((sum, demo) => sum + demo.lng!, 0) / placed.length,
+  };
+  return placed.map((demo) => ({ ...demo, lat: demo.lat! - centre.lat + origin.lat, lng: demo.lng! - centre.lng + origin.lng }));
+}
+
+const empty = (user: User | null, extra: Partial<TurnResult> = {}): TurnResult => ({
+  user,
+  replies: [],
+  actions: [],
+  duplicate: false,
+  isNew: false,
+  turnId: null,
+  ...extra,
+});
+
+export async function handleTurn(store: Store, input: TurnInput, options: TurnOptions = {}): Promise<TurnResult> {
+  const now = options.now ?? new Date();
+  const text = input.text.replace(/\s+/g, " ").trim().slice(0, 1000);
+
+  // Group chats: only `spin`, by keyword, to save budget.
+  if (input.isGroup) {
+    const user = await store.getUserBySender(input.senderKey);
+    const turn = await store.insertTurn({
+      user_id: user?.id ?? null,
+      channel: input.channel,
+      direction: "in",
+      body: text,
+      linq_chat_id: input.chatId ?? null,
+      linq_message_id: input.messageId ?? null,
+    });
+    if (!turn) return empty(user, { duplicate: true });
+    if (!/\bspin\b/i.test(text) || !input.chatId) return empty(user, { turnId: turn.id });
+    const match = await store.matchByGroupChat(input.chatId);
+    if (!match) return empty(user, { turnId: turn.id });
+    const [a, b] = await Promise.all([store.getUser(match.user_a), store.getUser(match.user_b)]);
+    const pick = await spin(store, location(a), location(b));
+    return empty(user, { turnId: turn.id, replies: [pick ? T.spin(pick) : T.noSpots] });
+  }
+
+  let user = await store.getUserBySender(input.senderKey);
+  let isNew = false;
+  if (!user) {
+    try {
+      user = await store.createUser({ channel: input.channel, sender_key: input.senderKey });
+      isNew = true;
+    } catch {
+      // created by a concurrent delivery of the same first message
+      user = await store.getUserBySender(input.senderKey);
+      if (!user) throw new Error("could not create user");
+    }
+  }
+  const turn = await store.insertTurn({
+    user_id: user.id,
+    channel: input.channel,
+    direction: "in",
+    body: text,
+    linq_chat_id: input.chatId ?? null,
+    linq_message_id: input.messageId ?? null,
+  });
+  if (!turn) return empty(user, { duplicate: true });
+
+  user = await store.updateUser(user.id, {
+    last_inbound_at: now.toISOString(),
+    ...(input.chatId && input.channel === "imessage" && user.linq_chat_id !== input.chatId ? { linq_chat_id: input.chatId } : {}),
+  });
+
+  const base = { duplicate: false, isNew, turnId: turn.id };
+  const enrichGate = options.enrichGate ?? (async () => false);
+
+  if (!text) return { ...base, user, replies: user.onboarding_step === "new" ? [T.welcome] : [], actions: [] };
+
+  // A restart word always re-sends the welcome for people who are not onboarded yet.
+  if (/^start$/i.test(text) && user.onboarding_step !== "ready") {
+    if (user.onboarding_step === "enriching") return { ...base, user, replies: [T.stillReading], actions: [] };
+    user = await store.updateUser(user.id, { onboarding_step: "asked_kind" });
+    return { ...base, user, replies: [T.welcome], actions: [] };
+  }
+
+  if (user.onboarding_step === "enriching") {
+    return { ...base, ...(await whileEnriching(store, user, now)) };
+  }
+
+  if (user.onboarding_step !== "ready") {
+    const step = await onboard(store, user, text, enrichGate);
+    return { ...base, ...step };
+  }
+
+  const intent = await classify(text);
+  const outcome = await respond(store, user, intent, text);
+  return { ...base, user: outcome.user ?? user, replies: outcome.replies, actions: outcome.actions };
+}
+
+/** The user texts while their site is being read. Past 5 minutes the run is given up. */
+async function whileEnriching(store: Store, user: User, now: Date) {
+  const run = await store.latestRunFor(user.id, "enrich");
+  const stale = !run || run.status === "failed" || run.status === "done" || now.getTime() - new Date(run.started_at).getTime() > STALE_ENRICH_MS;
+  if (!stale) return { user, replies: [T.stillReading], actions: [] as Action[] };
+  if (run && (run.status === "running" || run.status === "starting")) {
+    await store.updateRun(run.id, { status: "failed", error: "timed out after 5 minutes", finished_at: now.toISOString() });
+    await terminateSandbox(run.sandbox_id);
+  }
+  const next = await store.updateUser(user.id, { onboarding_step: "asked_oneliner" });
+  return { user: next, replies: [run?.status === "failed" ? T.enrichFailed : T.enrichTimedOut], actions: [] as Action[] };
+}
+
+type Outcome = { user?: User; replies: string[]; actions: Action[] };
+const say = (...replies: string[]): Outcome => ({ replies, actions: [] });
+
+/** The match this user has to answer: proposed to them as A, or mirrored to them as B. */
+function awaiting(matches: MatchRow[], userId: string): MatchRow | null {
+  return (
+    matches.find(
+      (match) => (match.status === "proposed" && match.user_a === userId) || (match.status === "a_yes" && match.user_b === userId),
+    ) ?? null
+  );
+}
+
+async function respond(store: Store, user: User, intent: Intent, text: string): Promise<Outcome> {
+  switch (intent.intent) {
+    case "find_match":
+      return findMatch(store, user, intent.purpose, intent.wantKind);
+    case "answer_yes":
+      return answer(store, user, true);
+    case "answer_no":
+      return answer(store, user, false);
+    case "spin":
+      return spinFor(store, user);
+    case "invite":
+      return say(T.invite(config.linqFromNumber ?? null));
+    case "update_profile":
+      return updateProfile(store, user, intent.field, intent.value);
+    case "help":
+      return say(T.help);
+    default: {
+      // A bare yes/no-ish reply while something is pending is still an answer.
+      const pending = awaiting(await store.openMatchesFor(user.id), user.id);
+      if (pending && /^(sure thing|why not|i'?d love (that|to)|count me in)/.test(normalize(text))) return answer(store, user, true);
+      return say(T.smalltalk);
+    }
+  }
+}
+
+async function findMatch(store: Store, me: User, purpose: Purpose | null, wantKind: User["kind"]): Promise<Outcome> {
+  const open = await store.openMatchesFor(me.id);
+  const pending = awaiting(open, me.id);
+  if (pending) {
+    // Re-send what they still have to answer instead of starting another.
+    const other = await store.getUser(pending.user_a === me.id ? pending.user_b : pending.user_a);
+    const isA = pending.user_a === me.id;
+    const rationale = isA ? pending.rationale_a : pending.rationale_b;
+    return say(isA ? T.propose(firstName(other?.display_name), other?.kind ?? null, rationale) : T.mirror(firstName(other?.display_name), other?.kind ?? null, rationale));
+  }
+  if (open.some((match) => match.status === "a_yes" && match.user_a === me.id)) return say(T.stillWaiting);
+
+  const chosen: Purpose = purpose ?? me.purposes[0] ?? "coffee";
+  const demo = me.channel === "web";
+  let candidates = await store.findCandidates(me, { demo, maxKm: MAX_KM, limit: 20 });
+  if (demo) candidates = anchorDemos(me, candidates);
+  if (wantKind) {
+    const filtered = candidates.filter((candidate) => candidate.kind === wantKind);
+    if (filtered.length > 0) candidates = filtered;
+  }
+  const ranked = await rankMatches(toPerson(me), candidates.map(toPerson), chosen);
+  const top = ranked[0];
+  if (!top) return say(T.nobodyNear);
+  const them = candidates.find((candidate) => candidate.id === top.candidateId)!;
+  await store.createMatch({
+    user_a: me.id,
+    user_b: them.id,
+    purpose: chosen,
+    score: top.score,
+    rationale_a: top.rationaleForMe,
+    rationale_b: top.rationaleForThem,
+    opener: top.opener,
+  });
+  return say(T.propose(firstName(them.display_name), them.kind, top.rationaleForMe));
+}
+
+async function answer(store: Store, me: User, yes: boolean): Promise<Outcome> {
+  const match = awaiting(await store.openMatchesFor(me.id), me.id);
+  if (!match) return say(T.nothingPending);
+  const isA = match.user_a === me.id;
+
+  if (!yes) {
+    await store.updateMatch(match.id, { status: "declined" });
+    if (isA) return say(T.declinedOk);
+    return { replies: [T.noWorries], actions: [{ type: "notify", toUserId: match.user_a, text: T.theyDeclined }] };
+  }
+
+  if (isA) {
+    const other = await store.getUser(match.user_b);
+    if (!other) return say(T.nothingPending);
+    if (other.is_demo) {
+      // Demo profiles always say yes, so the browser tester completes the task.
+      await store.updateMatch(match.id, { status: "b_yes" });
+      return { replies: [T.demoSaidYes], actions: [{ type: "create_group", matchId: match.id }] };
+    }
+    await store.updateMatch(match.id, { status: "a_yes" });
+    return {
+      replies: [T.askedThem],
+      actions: [
+        {
+          type: "propose_to_other",
+          matchId: match.id,
+          toUserId: other.id,
+          text: T.mirror(firstName(me.display_name), me.kind, match.rationale_b),
+        },
+      ],
+    };
+  }
+
+  await store.updateMatch(match.id, { status: "b_yes" });
+  return {
+    replies: [],
+    actions: [
+      { type: "notify", toUserId: match.user_a, text: T.bothYes },
+      { type: "create_group", matchId: match.id },
+    ],
+  };
+}
+
+async function spinFor(store: Store, me: User): Promise<Outcome> {
+  const match = await store.groupedMatchFor(me.id);
+  if (!match) return say(T.noGroup);
+  const other = await store.getUser(match.user_a === me.id ? match.user_b : match.user_a);
+  // Demo profiles are re-anchored per tester, so spin around the tester.
+  const pick = await spin(store, location(me), other?.is_demo ? null : location(other));
+  const text = pick ? T.spin(pick) : T.noSpots;
+  if (match.linq_group_chat_id && !match.linq_group_chat_id.startsWith("sim:") && me.channel === "imessage") {
+    return { replies: [], actions: [{ type: "post_spin", chatId: match.linq_group_chat_id, text }] };
+  }
+  return say(text);
+}
+
+async function updateProfile(
+  store: Store,
+  me: User,
+  field: "url" | "city" | "pitch" | "name" | "kind",
+  value: string,
+): Promise<Outcome> {
+  switch (field) {
+    case "name":
+      return { user: await store.updateUser(me.id, { display_name: value.slice(0, 30) }), ...say(T.updated) };
+    case "url":
+      return { user: await store.updateUser(me.id, { url: value }), ...say(T.updated) };
+    case "kind":
+      return { user: await markReady(store, me, { kind: value === "engineer" ? "engineer" : "founder" }), ...say(T.updated) };
+    case "pitch":
+      return { user: await markReady(store, me, { pitch: cleanPitch(value) }), ...say(T.updated) };
+    case "city": {
+      const geo = await geocode(store, value);
+      if (!geo) return say(T.placeNotFound(value));
+      return { user: await store.updateUser(me.id, { lat: geo.lat, lng: geo.lng, city: geo.city ?? value }), ...say(T.updated) };
+    }
+  }
+}

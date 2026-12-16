@@ -8,3 +8,5 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+# copied from maplibre-gl by the postinstall script
+public/maplibre-gl-worker.mjs

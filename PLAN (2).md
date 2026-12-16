@@ -392,3 +392,23 @@ In the app, show the "Live Luxor runs" panel (kind, status, duration, sandbox id
 | LLM extraction moved from the sandbox to the ingest routes | The sandbox egress list blocked OpenAI | Plan review |
 | Rate limits added to `/api/brain` | The route is public and spends OpenAI and Luxor credit | Plan review |
 | `poll_closes_at` added to `matches` | The cron needs a closing time | Plan review |
+
+## 13b. Changes on 15 Dec 2026 (build)
+
+Where the vendor docs differ from this plan, the docs won. Recorded here as the plan asks.
+
+| Change | Reason | Source |
+|---|---|---|
+| Linq line lasts through 1 Jan 2027 PT, not Sun 20 Dec | The event sandbox runs through 1 Jan 2027 | nerdconf/shipmas-starter |
+| Demo video is optional, up to 60 seconds, no real iPhone required | Still worth recording | nerdconf/shipmas-starter |
+| Moka cannot leave a two-person intro group | Leave needs 4+ active participants including the line; an intro group has 3. The cron tries, and on failure marks the match `closed` | Linq OpenAPI |
+| The group opener tells people to vote on the poll that follows | A poll has no question field and cannot be a chat's first message | Linq OpenAPI |
+| Unique senders: HMAC-SHA256 keyed with `MS_INGEST_KEY` over `${MS_PROJECT_ID}:linq:${sender}`, sent as `u_` + 24 hex chars | Starter kit snippet; `MS_HASH_SECRET` is kept for `users.sender_hash` and IP hashing | nerdconf/shipmas-starter |
+| `luxor/image/setup.sh` + `build-template.ts` instead of a Dockerfile | Luxor builds images from a `TemplateSpec` with a Git context | `@luxorai/sandbox` 1.12 |
+| Site reading may fail until Luxor credits are bought | A workspace that never bought credits gets a restricted network; `session.networkMode` is stored on each run | Luxor docs |
+| Spots fall back to Nominatim | Overpass's public servers were overloaded or broken during the build | Observed 15 Dec |
+| MapLibre's worker is served from `public/` | Next bundles maplibre-gl 6 away from its worker file, so the map stayed blank; a postinstall step copies it and the map calls `setWorkerUrl` | Observed 15 Dec |
+
+Schema additions (all in `0001_init.sql`): `lat`/`lng` columns with a trigger that fills `location` (users, spots, startups); `users.linq_chat_id`; `users.is_demo`; the `asked_oneliner` step; the `closed` match status; a `geocache` table; a unique partial index on `turns.linq_message_id` for webhook dedupe; RLS on every table with no policies; SQL functions `match_candidates`, `reserve_send`, `budget_totals`, `rate_limit_hit`, `spots_near`.
+
+Env additions: `LINQ_GROUP_MODE`, `LUXOR_IMAGE`, `REPO_URL`, `SHELLED_SHARE_URL`, `CRON_SECRET`.

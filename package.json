@@ -7,6 +7,9 @@
     "node": ">=22"
   },
   "scripts": {
+    "postinstall": "node -e \"require('node:fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre-gl-worker.mjs')\"",
+    "predev": "npm run postinstall --silent",
+    "prebuild": "npm run postinstall --silent",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
