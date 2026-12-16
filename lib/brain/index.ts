@@ -61,6 +61,7 @@ export function toPerson(user: User): Person {
     lat: user.lat,
     lng: user.lng,
     embedding: user.embedding,
+    personality: user.personality,
   };
 }
 
@@ -165,6 +166,12 @@ export async function handleTurn(store: Store, input: TurnInput, options: TurnOp
   if (user.onboarding_step !== "ready") {
     const step = await onboard(store, user, text, enrichGate);
     return { ...base, ...step };
+  }
+
+  // "vibe check" / "personality test": take or retake it without redoing onboarding.
+  if (/^(vibe( ?check)?|personality( test)?|retake( the)?( vibe check| test)?)[.!?]*$/i.test(text)) {
+    user = await store.updateUser(user.id, { onboarding_step: "asked_vibe" });
+    return { ...base, user, replies: [T.vibeCheckAgain], actions: [] };
   }
 
   const intent = await classify(text);

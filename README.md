@@ -27,7 +27,8 @@ site read: lib/luxor → Luxor sandbox runs luxor/enrich.mjs (Playwright) → /a
 ```
 
 - **Brain** (`lib/brain`): a deterministic state machine shared by both channels. `handleTurn` returns `{replies, actions}` and never calls Linq. Keyword rules run first; the LLM is only asked when they find nothing.
-- **Matcher** (`lib/matcher`): score = 0.5·cosine + 0.3·purpose fit + 0.2·distance decay (0 at 15 km); one LLM call writes the rationales and the opener. See [`proof/shelled.md`](proof/shelled.md) for its status.
+- **Vibe check** (`lib/personality.ts`): right after "founder or engineer?", Moka sends 5 either/or questions in one message and reads the reply ("abbab", or free text through the model). Each user gets a character profile in `users.personality`: raw answers, a 0 to 1 score per trait, an archetype ("night-owl Craftsperson") and a one-line summary. One retry, then it moves on; "skip" skips it; "vibe check" retakes it later. It costs one extra Linq message per person.
+- **Matcher** (`lib/matcher`): score = 0.4·cosine + 0.25·purpose fit + 0.15·distance decay (0 at 15 km) + 0.2·personality compatibility (shared rhythm for coffee; opposite role and decision style for cofounders). One LLM call writes the rationales and the opener, using only the shared traits the code verified. See [`proof/shelled.md`](proof/shelled.md) for its status.
 - **Linq** (`lib/linq.ts`): Standard Webhooks verification, both payload versions, group creation, display name, poll, typing, and `guardedSend`, which stops proactive sends at 85% of the cap and everything at the cap.
 - **Luxor** (`lib/luxor.ts`, `luxor/`): see [`proof/luxor.md`](proof/luxor.md).
 - **Spots** (`lib/spots.ts`): Overpass around the midpoint, falling back to Nominatim when Overpass is busy, cached 7 days, 3 picks weighted toward cafes.

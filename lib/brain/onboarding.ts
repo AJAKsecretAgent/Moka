@@ -10,6 +10,7 @@ import type { User } from "../types";
 import type { UserPatch } from "../db";
 import { extractName, parseKindAndPurposes, parseSiteAndPlace } from "./intents";
 import { T } from "./templates";
+import { buildPersonality, isSkip, parseVibe, skippedPersonality } from "../personality";
 import type { Action } from "./index";
 
 export type StepResult = { user: User; replies: string[]; actions: Action[] };
@@ -50,9 +51,9 @@ export async function onboard(
           ...named,
           kind: parsed.kind,
           purposes: parsed.purposes.length ? parsed.purposes : ["coffee"],
-          onboarding_step: "asked_pitch",
+          onboarding_step: "asked_vibe",
         });
-        return { user: next, replies: [T.askSite], actions: [] };
+        return { user: next, replies: [T.vibeCheck], actions: [] };
       }
       const next = await store.updateUser(user.id, { ...named, onboarding_step: "asked_kind" });
       return { user: next, replies: [T.welcome], actions: [] };
@@ -68,9 +69,43 @@ export async function onboard(
         display_name: user.display_name ?? parsed.name ?? null,
         kind: parsed.kind,
         purposes: parsed.purposes.length ? parsed.purposes : ["coffee"],
-        onboarding_step: "asked_pitch",
+        onboarding_step: "asked_vibe",
       });
-      return { user: next, replies: [T.askSite], actions: [] };
+      return { user: next, replies: [T.vibeCheck], actions: [] };
+    }
+
+    case "asked_vibe":
+    case "asked_vibe_again": {
+      // Someone already onboarded who texted "vibe check" goes back to ready
+      // and keeps their old profile unless they answer.
+      const retake = user.opted_in_at !== null;
+      if (retake && (isSkip(text) || user.onboarding_step === "asked_vibe_again")) {
+        const answers = isSkip(text) ? null : await parseVibe(text);
+        const patch: UserPatch = answers ? { personality: buildPersonality(answers) } : {};
+        const next = await store.updateUser(user.id, { ...named, ...patch, onboarding_step: "ready" });
+        return { user: next, replies: [T.vibeSaved(answers ? next.personality?.archetype ?? null : null)], actions: [] };
+      }
+      // One retry, then move on without a profile: the test never blocks matching.
+      if (isSkip(text)) {
+        const next = await store.updateUser(user.id, { ...named, personality: skippedPersonality(), onboarding_step: "asked_pitch" });
+        return { user: next, replies: [T.vibeDone(null)], actions: [] };
+      }
+      const answers = await parseVibe(text);
+      if (!answers) {
+        if (user.onboarding_step === "asked_vibe") {
+          const next = await store.updateUser(user.id, { ...named, onboarding_step: "asked_vibe_again" });
+          return { user: next, replies: [T.vibeRetry], actions: [] };
+        }
+        const next = await store.updateUser(user.id, { ...named, personality: skippedPersonality(), onboarding_step: "asked_pitch" });
+        return { user: next, replies: [T.vibeDone(null)], actions: [] };
+      }
+      const personality = buildPersonality(answers);
+      if (retake) {
+        const next = await store.updateUser(user.id, { ...named, personality, onboarding_step: "ready" });
+        return { user: next, replies: [T.vibeSaved(personality.archetype)], actions: [] };
+      }
+      const next = await store.updateUser(user.id, { ...named, personality, onboarding_step: "asked_pitch" });
+      return { user: next, replies: [T.vibeDone(personality.archetype)], actions: [] };
     }
 
     case "asked_pitch": {

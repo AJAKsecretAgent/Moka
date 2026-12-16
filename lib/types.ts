@@ -1,7 +1,17 @@
+import type { Personality } from "./personality";
+
 export type Channel = "imessage" | "web";
 export type Kind = "founder" | "engineer";
 export type Purpose = "coffee" | "cofounder" | "hiring";
-export type OnboardingStep = "new" | "asked_kind" | "asked_pitch" | "asked_oneliner" | "enriching" | "ready";
+export type OnboardingStep =
+  | "new"
+  | "asked_kind"
+  | "asked_vibe"
+  | "asked_vibe_again"
+  | "asked_pitch"
+  | "asked_oneliner"
+  | "enriching"
+  | "ready";
 
 /** What the ingest route extracts from the pages the Luxor sandbox read. */
 export type Enriched = {
@@ -25,6 +35,8 @@ export type User = {
   pitch: string | null;
   url: string | null;
   enriched: Enriched | null;
+  /** Character profile from the vibe check (lib/personality.ts). */
+  personality: Personality | null;
   city: string | null;
   lat: number | null;
   lng: number | null;

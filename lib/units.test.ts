@@ -9,7 +9,9 @@ import { redact, redactPhone } from "./redact";
 import { domainRules } from "./luxor";
 import { pickSpots } from "./spots";
 import { T } from "./brain/templates";
-import { pitchPhrase } from "./matcher";
+import { pitchPhrase, rankMatches } from "./matcher";
+import { FIXTURES } from "./matcher/fixtures";
+import { buildPersonality, clickPoints, compatibility, parseLetters, personalityFromLetters, vibeCheckMessage } from "./personality";
 
 delete process.env.OPENAI_API_KEY;
 
@@ -120,5 +122,55 @@ describe("message wording", () => {
     expect(T.groupOpener(opener, null, "Maya")).toMatch(/^Hi you two, /);
     expect(T.groupOpener(opener, "Sam", "Maya")).toMatch(/^Hi Sam and Maya, /);
     expect(T.groupOpener("{me}, meet {them}: both on infra.", null, "Maya")).toMatch(/^Hey, meet Maya/);
+  });
+});
+
+describe("vibe check", () => {
+  it("reads five a/b answers written several ways", () => {
+    expect(parseLetters("abbab")).toEqual(["a", "b", "b", "a", "b"]);
+    expect(parseLetters("A, B, B, A, B")).toEqual(["a", "b", "b", "a", "b"]);
+    expect(parseLetters("1a 2b 3) b 4. a 5:b")).toEqual(["a", "b", "b", "a", "b"]);
+    expect(parseLetters("abba")).toBeNull();
+    expect(parseLetters("a lot of things")).toBeNull();
+  });
+
+  it("fits in one message with no URL", () => {
+    const text = vibeCheckMessage("Nice.");
+    expect(text).not.toMatch(/https?:/);
+    expect(text.split("\n")).toHaveLength(6);
+  });
+
+  it("builds an archetype only when role and energy are known", () => {
+    expect(personalityFromLetters("aaaaa").archetype).toBe("early-bird Strategist");
+    expect(personalityFromLetters("bbbbb").archetype).toBe("night-owl Ringleader");
+    expect(buildPersonality({ depth: "a", decide: null, energy: null, hours: "b", role: "a" }).archetype).toBeNull();
+  });
+
+  it("scores shared rhythm for coffee and opposite roles for cofounders", () => {
+    const planner = personalityFromLetters("aaaaa");
+    const twin = personalityFromLetters("aaaaa");
+    const builder = personalityFromLetters("abaab");
+    const opposite = personalityFromLetters("bbbbb");
+    expect(compatibility(planner, twin, "coffee")).toBe(1);
+    expect(compatibility(planner, opposite, "coffee")).toBe(0);
+    expect(compatibility(planner, null, "coffee")).toBe(0.5);
+    // Same rhythm, different role and decision style: the better cofounder pair.
+    expect(compatibility(planner, builder, "cofounder")).toBeGreaterThan(compatibility(planner, twin, "cofounder"));
+  });
+
+  it("lists only traits two people really share", () => {
+    const a = personalityFromLetters("abbab");
+    expect(clickPoints(a, personalityFromLetters("abbaa"), "coffee")).toEqual(["both early birds", "both love a big room", "both like going deep on one problem"]);
+    expect(clickPoints(a, personalityFromLetters("babba"), "cofounder")[0]).toBe("one is big-picture and the other a hands-on builder");
+    expect(clickPoints(a, null, "coffee")).toEqual([]);
+  });
+
+  it("lets personality break a tie between two equally good candidates", async () => {
+    const base = FIXTURES[0];
+    const me = { ...base, id: "me", personality: personalityFromLetters("aaaaa") };
+    const alike = { ...base, id: "alike", personality: personalityFromLetters("aaaaa") };
+    const unlike = { ...base, id: "unlike", personality: personalityFromLetters("bbbbb") };
+    const ranked = await rankMatches(me, [unlike, alike], "coffee");
+    expect(ranked.map((match) => match.candidateId)).toEqual(["alike", "unlike"]);
   });
 });

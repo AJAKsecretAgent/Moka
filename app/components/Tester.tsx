@@ -23,9 +23,11 @@ type BrainResponse = {
 const SUGGESTIONS: Record<string, string[]> = {
   new: ["START"],
   asked_kind: ["I'm an engineer looking to get hired", "Founder, looking for a cofounder"],
+  asked_vibe: ["abbab", "baaab", "skip"],
+  asked_vibe_again: ["abbab", "skip"],
   asked_pitch: ["example.com, Palo Alto", "no site yet, Mission, San Francisco"],
   asked_oneliner: ["rust and infra, mostly gpu schedulers"],
-  ready: ["coffee with a founder near me this week", "spin", "invite"],
+  ready: ["coffee with a founder near me this week", "spin", "vibe check"],
 };
 
 function newSessionId(): string {
@@ -147,7 +149,7 @@ export function Tester() {
 
       <div className="thread" ref={scroller} aria-live="polite">
         {bubbles.length === 0 && (
-          <p className="thread-empty">Same brain as the iMessage line. Say START to begin; it takes about four messages to get an intro.</p>
+          <p className="thread-empty">Same brain as the iMessage line. Say START to begin; it takes about five messages to get an intro.</p>
         )}
         {bubbles.map((bubble) => {
           if (bubble.from === "group") {

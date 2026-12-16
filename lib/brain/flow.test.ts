@@ -43,10 +43,17 @@ describe("browser tester flow", () => {
     expect(start.isNew).toBe(true);
 
     const kind = await webTurn("I'm Jay, an engineer looking to get hired");
-    expect(kind.replies).toEqual([T.askSite]);
+    expect(kind.replies).toEqual([T.vibeCheck]);
     expect(kind.user?.kind).toBe("engineer");
     expect(kind.user?.purposes).toContain("hiring");
     expect(kind.user?.display_name).toBe("Jay");
+
+    const vibe = await webTurn("1b 2a 3a 4b 5b");
+    expect(vibe.replies).toEqual([T.vibeDone("night-owl Craftsperson")]);
+    expect(vibe.replies[0]).toMatch(/^You're a night-owl Craftsperson\. Last bit: send me your startup's site/);
+    expect(vibe.user?.onboarding_step).toBe("asked_pitch");
+    expect(vibe.user?.personality?.answers).toEqual({ depth: "b", decide: "a", energy: "a", hours: "b", role: "b" });
+    expect(vibe.user?.personality?.summary).toBe("jumps across ideas, decides with data, prefers 1:1s, a night owl, hands-on builder");
 
     // A site is given but Luxor is not configured, so the job fails to start and Moka asks for a pitch.
     const site = await webTurn("jaybuilds.dev, Palo Alto");
@@ -94,6 +101,7 @@ describe("browser tester flow", () => {
   it("re-anchors demo profiles around a tester far from them", async () => {
     await webTurn("START", "far");
     await webTurn("founder, coffee", "far");
+    await webTurn("aabaa", "far");
     await webTurn("Berlin", "far");
     await webTurn("a tool that turns invoices into ledgers", "far");
     const ask = await webTurn("coffee with someone near me", "far");
@@ -106,8 +114,21 @@ describe("browser tester flow", () => {
   it("re-asks the place when it cannot be found", async () => {
     await webTurn("START", "p");
     await webTurn("engineer", "p");
+    await webTurn("skip", "p");
     const place = await webTurn("Atlantis", "p");
     expect(place.replies[0]).toMatch(/couldn't find/);
+  });
+
+  it("asks the vibe check once more, then moves on without a profile", async () => {
+    await webTurn("START", "v");
+    await webTurn("engineer, coffee", "v");
+    const first = await webTurn("hmm not sure", "v");
+    expect(first.replies).toEqual([T.vibeRetry]);
+    expect(first.user?.onboarding_step).toBe("asked_vibe_again");
+    const second = await webTurn("still not sure", "v");
+    expect(second.replies).toEqual([T.vibeDone(null)]);
+    expect(second.user?.onboarding_step).toBe("asked_pitch");
+    expect(second.user?.personality?.skipped).toBe(true);
   });
 
   it("ignores a duplicate Linq message id", async () => {
@@ -125,6 +146,7 @@ describe("iMessage flow between two real users", () => {
     const turn = (text: string) => handleTurn(store, { channel: "imessage", senderKey: phone, text, chatId: `chat-${phone}` });
     await turn("START");
     await turn(kindText);
+    await turn("abaab");
     await turn(place);
     return (await turn(pitch)).user!;
   }
@@ -157,5 +179,26 @@ describe("iMessage flow between two real users", () => {
     await handleTurn(store, { channel: "imessage", senderKey: a.sender_key, text: "yes" });
     const no = await handleTurn(store, { channel: "imessage", senderKey: b.sender_key, text: "no thanks" });
     expect(no.actions).toEqual([{ type: "notify", toUserId: a.id, text: T.theyDeclined }]);
+  });
+});
+
+describe("vibe check retake", () => {
+  it("lets someone already onboarded take the test and go straight back to ready", async () => {
+    const turn = (text: string) => handleTurn(store, { channel: "imessage", senderKey: "+14155550199", text, chatId: "chat-r" });
+    await turn("START");
+    await turn("engineer, coffee");
+    await turn("skip");
+    await turn("Palo Alto");
+    const ready = (await turn("ios apps with on-device speech")).user!;
+    expect(ready.onboarding_step).toBe("ready");
+    expect(ready.personality?.skipped).toBe(true);
+
+    const ask = await turn("vibe check");
+    expect(ask.replies).toEqual([T.vibeCheckAgain]);
+    const saved = await turn("bbbbb");
+    expect(saved.replies).toEqual([T.vibeSaved("night-owl Ringleader")]);
+    expect(saved.user?.onboarding_step).toBe("ready");
+    expect(saved.user?.pitch).toBe(ready.pitch);
+    expect(saved.user?.personality?.archetype).toBe("night-owl Ringleader");
   });
 });

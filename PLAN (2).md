@@ -412,3 +412,12 @@ Where the vendor docs differ from this plan, the docs won. Recorded here as the 
 Schema additions (all in `0001_init.sql`): `lat`/`lng` columns with a trigger that fills `location` (users, spots, startups); `users.linq_chat_id`; `users.is_demo`; the `asked_oneliner` step; the `closed` match status; a `geocache` table; a unique partial index on `turns.linq_message_id` for webhook dedupe; RLS on every table with no policies; SQL functions `match_candidates`, `reserve_send`, `budget_totals`, `rate_limit_hit`, `spots_near`.
 
 Env additions: `LINQ_GROUP_MODE`, `LUXOR_IMAGE`, `REPO_URL`, `SHELLED_SHARE_URL`, `CRON_SECRET`.
+
+## 13c. Changes on 16 Dec 2026
+
+| Change | Reason | Source |
+|---|---|---|
+| Vibe check after question 1: 5 either/or questions in one message, answered in one reply | Pairing should account for personality, not only what people build; one message keeps the Linq budget | Builder request |
+| `users.personality` jsonb (answers, trait scores, archetype, summary); `match_candidates` returns it | Character profile per user for matching | `supabase/migrations/0002_personality.sql` |
+| Match score 0.4·cosine + 0.25·purpose + 0.15·distance + 0.2·personality | Personality is 20% of the score | `lib/matcher/index.ts` |
+| New onboarding steps `asked_vibe`, `asked_vibe_again`; "vibe check" retakes it when ready | The test never blocks matching: one retry, then it moves on | `lib/brain/onboarding.ts` |

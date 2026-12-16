@@ -3,11 +3,16 @@
 // message of a Linq chat cannot carry one.
 
 import { pitchPhrase } from "../matcher";
+import { VIBE_RETRY, vibeCheckMessage } from "../personality";
 import type { Kind } from "../types";
 
 export function firstName(name: string | null | undefined): string | null {
   const first = name?.trim().split(/\s+/)[0];
   return first ? first.charAt(0).toUpperCase() + first.slice(1) : null;
+}
+
+function article(word: string): string {
+  return /^[aeiou]/i.test(word) ? "an" : "a";
 }
 
 function kindNoun(kind: Kind | null | undefined): string {
@@ -19,6 +24,18 @@ export const T = {
     "Hey, I'm Moka. I set up coffee chats between founders and engineers near you, no resumes. Are you a founder or an engineer, and what are you after: coffee, a cofounder, or hiring?",
   askKindAgain: "Quick one first: are you a founder or an engineer? And is it coffee, a cofounder, or hiring?",
   askSite: "Nice. Send me your startup's site (or GitHub/LinkedIn) and the neighborhood or city you're in.",
+  /** One message: the whole vibe check. */
+  vibeCheck: vibeCheckMessage("Nice."),
+  vibeRetry: VIBE_RETRY,
+  /** "vibe check" from someone already onboarded. */
+  vibeCheckAgain: vibeCheckMessage("Sure."),
+  vibeSaved: (archetype: string | null) =>
+    archetype ? `You're ${article(archetype)} ${archetype}. Saved, I'll use it for your next intro.` : "No problem, nothing changed.",
+  /** After the vibe check, folded into the site question so it costs no extra message. */
+  vibeDone: (archetype: string | null) =>
+    archetype
+      ? `You're ${article(archetype)} ${archetype}. Last bit: send me your startup's site (or GitHub/LinkedIn) and the neighborhood or city you're in.`
+      : "Got it. Last bit: send me your startup's site (or GitHub/LinkedIn) and the neighborhood or city you're in.",
   askPlace: "Got it. Which neighborhood or city are you in?",
   placeNotFound: (place: string) => `I couldn't find "${place.slice(0, 40)}" on a map. Try a city name, like Palo Alto.`,
   reading: "Reading your site now, give me a minute.",
@@ -74,6 +91,6 @@ export const T = {
       ? `Forward this: "Text ${line} START to meet founders and engineers near you, no resumes."`
       : "Forward this: \"Text Moka START to meet founders and engineers near you, no resumes.\"",
   updated: "Updated.",
-  help: "I find you one founder or engineer nearby worth a coffee, then open a group chat with you both. Text 'coffee with a founder this week' to start.",
+  help: "I find you one founder or engineer nearby worth a coffee, then open a group chat with you both. Text 'coffee with a founder this week' to start, or 'vibe check' to redo your personality test.",
   smalltalk: "Ha. When you want an intro, text 'coffee with a founder this week'.",
 };

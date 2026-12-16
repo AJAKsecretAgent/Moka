@@ -128,6 +128,7 @@ function demoUsers(): User[] {
     pitch: fixture.pitch,
     url: null,
     enriched: fixture.enriched,
+    personality: fixture.personality ?? null,
     city: fixture.city,
     lat: fixture.lat,
     lng: fixture.lng,
@@ -181,6 +182,7 @@ export class MemoryStore implements Store {
       pitch: null,
       url: null,
       enriched: null,
+      personality: null,
       city: null,
       lat: null,
       lng: null,
@@ -386,7 +388,7 @@ export class MemoryStore implements Store {
 // -------------------------------------------------------------- supabase
 
 const USER_COLUMNS =
-  "id,channel,sender_key,sender_hash,display_name,kind,purposes,pitch,url,enriched,city,lat,lng,onboarding_step,embedding,opted_in_at,last_inbound_at,linq_chat_id,is_demo,created_at";
+  "id,channel,sender_key,sender_hash,display_name,kind,purposes,pitch,url,enriched,personality,city,lat,lng,onboarding_step,embedding,opted_in_at,last_inbound_at,linq_chat_id,is_demo,created_at";
 
 type Row = Record<string, unknown>;
 

@@ -14,6 +14,8 @@ Pasted into Shelled exactly as in `PLAN (2).md` section 8:
 > Include `fixtures.ts` with 8 people and `matcher.test.ts` (vitest) asserting: hiring pairs rank a founder with hiring=true above one without; nobody beyond 15 km is returned; rationales are ≤ 20 words.
 > Example: me = engineer, Rust + infra, Palo Alto, purpose hiring; candidates include a Mountain View founder hiring infra engineers and an SF founder not hiring → the Mountain View founder ranks first.
 
+> **Since the spec above:** the score now adds personality from the onboarding vibe check: 0.4·cosine + 0.25·purposeFit + 0.15·distanceDecay + 0.2·compatibility (`lib/personality.ts`). This change was also made by Claude Code, not Shelled.
+
 ## Shelled share link or screenshot
 
 - [ ] PENDING: paste the share link here (also set `SHELLED_SHARE_URL` so the companion page links it).

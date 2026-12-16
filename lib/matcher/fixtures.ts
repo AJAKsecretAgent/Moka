@@ -3,6 +3,7 @@
 // matches against (seeded with is_demo = true).
 
 import { localEmbedding } from "../llm";
+import { personalityFromLetters } from "../personality";
 import type { Kind, Purpose } from "../types";
 import type { Person } from "./index";
 
@@ -21,6 +22,8 @@ function person(input: {
   hiring?: boolean;
   stack?: string[];
   skills?: string[];
+  /** Vibe check answers, e.g. "abbab" (lib/personality.ts). */
+  vibe?: string;
 }): Fixture {
   const enriched = {
     one_liner: input.pitch,
@@ -42,6 +45,7 @@ function person(input: {
     lng: input.lng,
     enriched,
     embedding: localEmbedding(profileWords(input.kind, input.pitch, enriched)),
+    personality: input.vibe ? personalityFromLetters(input.vibe) : null,
   };
 }
 
@@ -59,6 +63,7 @@ export const FIXTURES: Fixture[] = [
   person({
     id: "00000000-0000-4000-8000-000000000001",
     name: "Maya",
+    vibe: "aabbb",
     kind: "founder",
     purposes: ["hiring", "coffee"],
     pitch: "a rust control plane that keeps gpu clusters from sitting idle",
@@ -73,6 +78,7 @@ export const FIXTURES: Fixture[] = [
   person({
     id: "00000000-0000-4000-8000-000000000002",
     name: "Dev",
+    vibe: "bbbaa",
     kind: "founder",
     purposes: ["coffee"],
     pitch: "a shared inbox that drafts replies for independent pharmacies",
@@ -87,6 +93,7 @@ export const FIXTURES: Fixture[] = [
   person({
     id: "00000000-0000-4000-8000-000000000003",
     name: "Priya",
+    vibe: "babaa",
     kind: "founder",
     purposes: ["cofounder", "coffee"],
     pitch: "payroll that files itself for dental clinics",
@@ -101,6 +108,7 @@ export const FIXTURES: Fixture[] = [
   person({
     id: "00000000-0000-4000-8000-000000000004",
     name: "Jonas",
+    vibe: "bbbba",
     kind: "founder",
     purposes: ["cofounder", "hiring"],
     pitch: "a compiler that turns spreadsheets into audited fintech backends",
@@ -115,6 +123,7 @@ export const FIXTURES: Fixture[] = [
   person({
     id: "00000000-0000-4000-8000-000000000005",
     name: "Aiko",
+    vibe: "aaabb",
     kind: "engineer",
     purposes: ["hiring", "coffee"],
     pitch: "rust and infra, mostly schedulers and storage for gpu clusters",
@@ -128,6 +137,7 @@ export const FIXTURES: Fixture[] = [
   person({
     id: "00000000-0000-4000-8000-000000000006",
     name: "Leo",
+    vibe: "abbbb",
     kind: "engineer",
     purposes: ["coffee", "cofounder"],
     pitch: "ios apps with on-device speech models",
@@ -141,6 +151,7 @@ export const FIXTURES: Fixture[] = [
   person({
     id: "00000000-0000-4000-8000-000000000007",
     name: "Sana",
+    vibe: "aaaaa",
     kind: "founder",
     purposes: ["hiring"],
     pitch: "voice agents that book repair jobs for hvac shops",
@@ -155,6 +166,7 @@ export const FIXTURES: Fixture[] = [
   person({
     id: "00000000-0000-4000-8000-000000000008",
     name: "Tomas",
+    vibe: "bbaab",
     kind: "founder",
     purposes: ["coffee", "cofounder"],
     pitch: "satellite maps that flag failing irrigation lines for almond growers",

@@ -20,6 +20,7 @@ async function main() {
       purposes: fixture.purposes,
       pitch: fixture.pitch,
       enriched: fixture.enriched,
+      personality: fixture.personality ?? null,
       city: fixture.city,
       lat: fixture.lat,
       lng: fixture.lng,
