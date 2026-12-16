@@ -23,14 +23,21 @@ describe("rankMatches", () => {
     expect(order.indexOf(hiringFounder.id)).toBeLessThan(order.indexOf(notHiring.id));
   });
 
-  it("puts the Mountain View founder first in the worked example and drops the SF founder", async () => {
+  it("puts the Mountain View founder above the SF founder in the worked example", async () => {
     const candidates = [byName("Dev"), byName("Maya")];
     const matches = await rankMatches(EXAMPLE_ENGINEER, candidates, "hiring");
     expect(matches[0].candidateId).toBe(byName("Maya").id);
-    expect(matches.map((match) => match.candidateId)).not.toContain(byName("Dev").id);
   });
 
-  it("returns nobody beyond 15 km and never returns me", async () => {
+  it("drops a candidate just past 30 miles", async () => {
+    // ~31 miles due north of the example engineer.
+    const far = { ...byName("Maya"), id: "00000000-0000-4000-8000-0000000000ff", lat: EXAMPLE_ENGINEER.lat! + 0.45, lng: EXAMPLE_ENGINEER.lng! };
+    expect(haversineKm(EXAMPLE_ENGINEER as { lat: number; lng: number }, far as { lat: number; lng: number })).toBeGreaterThan(MAX_KM);
+    const matches = await rankMatches(EXAMPLE_ENGINEER, [far], "hiring");
+    expect(matches).toEqual([]);
+  });
+
+  it("returns nobody beyond MAX_KM (30 miles) and never returns me", async () => {
     for (const purpose of ["coffee", "cofounder", "hiring"] as const) {
       const matches = await rankMatches(EXAMPLE_ENGINEER, [...FIXTURES, EXAMPLE_ENGINEER], purpose);
       expect(matches.length).toBeGreaterThan(0);

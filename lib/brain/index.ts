@@ -72,7 +72,7 @@ function location(user: User | null): LatLng | null {
 
 /**
  * The web tester matches only against demo profiles. If none sits within
- * 15 km of the tester, move the whole demo set so its centre sits on the
+ * 30 miles of the tester, move the whole demo set so its centre sits on the
  * tester (keeping their spread), so the tester can always finish the task.
  */
 export function anchorDemos(me: User, demos: User[]): User[] {

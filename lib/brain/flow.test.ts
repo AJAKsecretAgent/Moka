@@ -19,6 +19,7 @@ vi.mock("../spots", () => ({
 import { MemoryStore } from "../db";
 import { executeActions, sendReplies } from "./execute";
 import { anchorDemos, handleTurn } from "./index";
+import { MAX_KM } from "../matcher";
 import { T } from "./templates";
 
 for (const key of ["OPENAI_API_KEY", "LINQ_API_KEY", "LUXOR_AUTH_TOKEN", "SUPABASE_URL"]) delete process.env[key];
@@ -107,7 +108,7 @@ describe("browser tester flow", () => {
     const ask = await webTurn("coffee with someone near me", "far");
     expect(ask.replies[0]).toMatch(/Want an intro/);
     const me = (await store.getUserBySender("web:far"))!;
-    const anchored = anchorDemos(me, await store.findCandidates(me, { demo: true, maxKm: 15, limit: 20 }));
+    const anchored = anchorDemos(me, await store.findCandidates(me, { demo: true, maxKm: MAX_KM, limit: 20 }));
     expect(anchored.every((demo) => Math.abs(demo.lat! - 52.52) < 1)).toBe(true);
   });
 

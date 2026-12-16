@@ -32,7 +32,7 @@ export type Match = {
   opener: string;
 };
 
-export const MAX_KM = 15;
+export const MAX_KM = 48.3; // 30 miles
 export const TOP_N = 5;
 export const MAX_RATIONALE_WORDS = 20;
 
@@ -61,7 +61,7 @@ export function cosine(a: number[] | null, b: number[] | null): number {
   return Math.max(0, Math.min(1, dot / Math.sqrt(normA * normB)));
 }
 
-/** 1 at 0 km, 0 at 15 km. */
+/** 1 at 0 km, 0 at 30 miles (MAX_KM). */
 export function distanceDecay(km: number): number {
   return Math.max(0, 1 - km / MAX_KM);
 }
@@ -222,7 +222,7 @@ function cleanOpener(value: unknown): string | null {
 }
 
 /**
- * Ranks candidates for `me`. Drops anyone beyond 15 km or with my id, keeps
+ * Ranks candidates for `me`. Drops anyone beyond 30 miles or with my id, keeps
  * the top 5 by score, then asks the model once for the rationales and the
  * opener. Without an OpenAI key, or if that call fails, it writes plain
  * rationales from the profile fields.
