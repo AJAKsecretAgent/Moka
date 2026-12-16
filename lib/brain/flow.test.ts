@@ -69,12 +69,21 @@ describe("browser tester flow", () => {
     expect(pitch.user?.onboarding_step).toBe("ready");
     expect(pitch.user?.opted_in_at).toBeTruthy();
     expect(pitch.user?.embedding).toHaveLength(1536);
-    expect(pitch.replies[0]).toMatch(/^Got it, you work on rust and infra/);
+    // Signup ends with a first intro already lined up, in the same message.
+    expect(pitch.replies).toHaveLength(1);
+    expect(pitch.replies[0]).toMatch(/^Got it, you work on rust and infra.+You're in\.\n\n.+ is .+Want an intro\? \(yes\/no\)$/s);
+    const [offered] = await store.openMatchesFor(pitch.user!.id);
+    expect((await store.getUser(offered.user_b))?.kind).toBe("founder"); // hiring: an engineer is offered a founder
 
+    // Asking again replaces the unanswered offer instead of stacking a second one.
     const ask = await webTurn("coffee with a founder near me this week");
     expect(ask.replies).toHaveLength(1);
     expect(ask.replies[0]).toMatch(/ is .+Want an intro\? \(yes\/no\)$/);
-    const [match] = await store.openMatchesFor(pitch.user!.id);
+    expect((await store.getMatch(offered.id))?.status).toBe("expired");
+    const open = await store.openMatchesFor(pitch.user!.id);
+    expect(open).toHaveLength(1);
+    const [match] = open;
+    expect(match.user_b).not.toBe(offered.user_b);
     expect(match.status).toBe("proposed");
     const them = await store.getUser(match.user_b);
     expect(them?.is_demo).toBe(true);
@@ -149,37 +158,52 @@ describe("iMessage flow between two real users", () => {
     await turn(kindText);
     await turn("abaab");
     await turn(place);
-    return (await turn(pitch)).user!;
+    const last = await turn(pitch);
+    return { user: last.user!, reply: last.replies[0] };
   }
 
-  it("proposes, mirrors to B, and creates the group when B says yes", async () => {
+  it("tells the first person they're first in line, offers them to the next one to join, and pings them on yes", async () => {
     const a = await onboard("+14155550101", "engineer, hiring", "Palo Alto", "rust infra for gpu clusters");
+    expect(a.user.onboarding_step).toBe("ready");
+    expect(a.reply).toMatch(/Nobody near you yet, so you're first in line/);
+    expect(await store.openMatchesFor(a.user.id)).toEqual([]);
+
+    // B joins later and is offered A in their last onboarding message. Nobody else is texted yet.
     const b = await onboard("+14155550102", "founder, hiring", "Menlo Park", "a rust control plane for gpu clusters");
-    expect(a.onboarding_step).toBe("ready");
-    expect(b.onboarding_step).toBe("ready");
+    expect(b.reply).toMatch(/You're in\.\n\n.+Want an intro\? \(yes\/no\)$/s);
+    const [match] = await store.openMatchesFor(b.user.id);
+    expect(match).toMatchObject({ user_a: b.user.id, user_b: a.user.id, status: "proposed" }); // real users never match demo profiles
 
-    const ask = await handleTurn(store, { channel: "imessage", senderKey: a.sender_key, text: "coffee with a founder this week" });
-    expect(ask.replies[0]).toMatch(/Want an intro/);
-    const [match] = await store.openMatchesFor(a.id);
-    expect(match.user_b).toBe(b.id); // real users never match demo profiles
-
-    const aYes = await handleTurn(store, { channel: "imessage", senderKey: a.sender_key, text: "yes" });
-    expect(aYes.replies).toEqual([T.askedThem]);
-    expect(aYes.actions[0]).toMatchObject({ type: "propose_to_other", toUserId: b.id });
+    // B says yes: only now is A texted, unprompted.
+    const bYes = await handleTurn(store, { channel: "imessage", senderKey: b.user.sender_key, text: "yes" });
+    expect(bYes.replies).toEqual([T.askedThem]);
+    expect(bYes.actions[0]).toMatchObject({ type: "propose_to_other", toUserId: a.user.id });
     expect((await store.getMatch(match.id))?.status).toBe("a_yes");
 
-    const bYes = await handleTurn(store, { channel: "imessage", senderKey: b.sender_key, text: "yeah" });
-    expect(bYes.actions.map((action) => action.type)).toEqual(["notify", "create_group"]);
+    // A asking for an intro while B waits gets B's offer again, not a new match.
+    const again = await handleTurn(store, { channel: "imessage", senderKey: a.user.sender_key, text: "coffee with a founder this week" });
+    expect(again.replies[0]).toMatch(/would like to grab coffee/);
+
+    const aYes = await handleTurn(store, { channel: "imessage", senderKey: a.user.sender_key, text: "yeah" });
+    expect(aYes.actions.map((action) => action.type)).toEqual(["notify", "create_group"]);
     expect((await store.getMatch(match.id))?.status).toBe("b_yes");
   });
 
-  it("tells A when B declines", async () => {
+  it("does not offer someone who already has an intro waiting on them", async () => {
+    const a = await onboard("+14155550105", "founder, coffee", "Palo Alto", "payroll for dental clinics");
+    const b = await onboard("+14155550106", "engineer, coffee", "Palo Alto", "ios apps with on-device speech");
+    await handleTurn(store, { channel: "imessage", senderKey: b.user.sender_key, text: "yes" }); // A now has B's offer waiting
+    const c = await onboard("+14155550107", "engineer, coffee", "Palo Alto", "payroll apis for clinics");
+    const offeredToC = await store.openMatchesFor(c.user.id);
+    expect(offeredToC.every((match) => match.user_b !== a.user.id)).toBe(true);
+  });
+
+  it("tells the asker when the other person declines", async () => {
     const a = await onboard("+14155550103", "founder, coffee", "Palo Alto", "payroll for dental clinics");
     const b = await onboard("+14155550104", "engineer, coffee", "Palo Alto", "ios apps with on-device speech");
-    await handleTurn(store, { channel: "imessage", senderKey: a.sender_key, text: "coffee with an engineer" });
-    await handleTurn(store, { channel: "imessage", senderKey: a.sender_key, text: "yes" });
-    const no = await handleTurn(store, { channel: "imessage", senderKey: b.sender_key, text: "no thanks" });
-    expect(no.actions).toEqual([{ type: "notify", toUserId: a.id, text: T.theyDeclined }]);
+    await handleTurn(store, { channel: "imessage", senderKey: b.user.sender_key, text: "yes" });
+    const no = await handleTurn(store, { channel: "imessage", senderKey: a.user.sender_key, text: "no thanks" });
+    expect(no.actions).toEqual([{ type: "notify", toUserId: b.user.id, text: T.theyDeclined }]);
   });
 });
 

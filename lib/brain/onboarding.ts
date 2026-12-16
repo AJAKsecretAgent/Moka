@@ -11,7 +11,7 @@ import type { UserPatch } from "../db";
 import { extractName, parseKindAndPurposes, parseSiteAndPlace } from "./intents";
 import { T } from "./templates";
 import { buildPersonality, isSkip, parseVibe, skippedPersonality } from "../personality";
-import type { Action } from "./index";
+import { readyMessage, type Action } from "./index"; // circular, but only called at run time
 
 export type StepResult = { user: User; replies: string[]; actions: Action[] };
 
@@ -143,7 +143,7 @@ export async function onboard(
       const pitch = cleanPitch(text);
       if (pitch.length < 4) return { user, replies: [T.askOneLiner], actions: [] };
       const next = await markReady(store, user, { ...named, pitch });
-      return { user: next, replies: [T.ready(next.kind, pitch)], actions: [] };
+      return { user: next, replies: [await readyMessage(store, next, pitch)], actions: [] };
     }
 
     default:

@@ -19,6 +19,10 @@ function kindNoun(kind: Kind | null | undefined): string {
   return kind === "engineer" ? "an engineer" : "a founder";
 }
 
+function gotIt(kind: Kind | null, pitch: string): string {
+  return kind === "engineer" ? `Got it, you work on ${pitchPhrase(pitch)}.` : `Got it, you're building ${pitchPhrase(pitch)}.`;
+}
+
 export const T = {
   welcome:
     "Hey, I'm Moka. I set up coffee chats between founders and engineers near you, no resumes. Stay with me to the end (about 2 minutes) and you're in the Moka Builder Database.\n\nFirst: are you a founder or an engineer, and what are you after: coffee, a cofounder, or hiring?",
@@ -44,10 +48,11 @@ export const T = {
   askOneLiner: "Give me one line on what you're building or working on. No resume, just the thing.",
   enrichFailed: "I couldn't read your site. Send me one line on what you're building instead.",
   enrichTimedOut: "Reading your site took too long. Send me one line on what you're building instead.",
-  ready: (kind: Kind | null, pitch: string) =>
-    kind === "engineer"
-      ? `Got it, you work on ${pitchPhrase(pitch)}. Text me something like 'coffee with a founder this week' whenever you want.`
-      : `Got it, you're building ${pitchPhrase(pitch)}. Text me something like 'coffee with a founder this week' whenever you want.`,
+  ready: (kind: Kind | null, pitch: string) => `${gotIt(kind, pitch)} Text me something like 'coffee with a founder this week' whenever you want.`,
+  /** End of onboarding with a first intro already lined up: still one message. */
+  readyWithMatch: (kind: Kind | null, pitch: string, proposal: string) => `${gotIt(kind, pitch)} You're in.\n\n${proposal}`,
+  readyNoMatch: (kind: Kind | null, pitch: string) =>
+    `${gotIt(kind, pitch)} You're in. Nobody near you yet, so you're first in line: when someone good joins nearby, I'll text you.`,
 
   propose: (name: string | null, kind: Kind | null, rationale: string) =>
     name
@@ -66,7 +71,7 @@ export const T = {
   noWorries: "No worries, maybe next time.",
   nothingPending: "Nothing waiting on you right now. Text 'coffee with a founder this week' and I'll find someone.",
   stillWaiting: "Still waiting to hear back from them. I'll text you as soon as they answer.",
-  nobodyNear: "Nobody new near you yet. Text 'invite' and I'll give you a line to send a friend.",
+  nobodyNear: "Nobody new near you yet. When someone good joins nearby, I'll text you. Text 'invite' for a line to send a friend.",
 
   /** First message of the group chat. Polls have no question, so this says what the poll is for. */
   groupOpener: (opener: string, a: string | null, b: string | null) => {

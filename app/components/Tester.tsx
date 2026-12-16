@@ -27,7 +27,7 @@ const SUGGESTIONS: Record<string, string[]> = {
   asked_vibe_again: ["abbab", "skip"],
   asked_pitch: ["example.com, Palo Alto", "no site yet, Mission, San Francisco"],
   asked_oneliner: ["rust and infra, mostly gpu schedulers"],
-  ready: ["coffee with a founder near me this week", "my card", "vibe check"],
+  ready: ["yes", "coffee with a founder near me this week", "my card", "vibe check"],
 };
 
 /** Moka's own links (the personality card) are clickable; nothing else is. */

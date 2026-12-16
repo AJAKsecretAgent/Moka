@@ -3,6 +3,7 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { deliver } from "./brain/execute";
+import { readyMessage } from "./brain/index";
 import { markReady } from "./brain/onboarding";
 import { T } from "./brain/templates";
 import { config } from "./config";
@@ -113,7 +114,7 @@ export async function processEnrich(store: Store, payload: EnrichPayload): Promi
         pitch: enriched.one_liner,
         display_name: user.display_name ?? (user.kind === "founder" ? enriched.founders?.[0] ?? null : null),
       });
-      await deliver(store, ready, T.ready(ready.kind, enriched.one_liner), "reply");
+      await deliver(store, ready, await readyMessage(store, ready, enriched.one_liner), "reply");
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -238,15 +238,28 @@ async function respond(store: Store, user: User, intent: Intent, text: string): 
 async function findMatch(store: Store, me: User, purpose: Purpose | null, wantKind: User["kind"]): Promise<Outcome> {
   const open = await store.openMatchesFor(me.id);
   const pending = awaiting(open, me.id);
-  if (pending) {
-    // Re-send what they still have to answer instead of starting another.
-    const other = await store.getUser(pending.user_a === me.id ? pending.user_b : pending.user_a);
-    const isA = pending.user_a === me.id;
-    const rationale = isA ? pending.rationale_a : pending.rationale_b;
-    return say(isA ? T.propose(firstName(other?.display_name), other?.kind ?? null, rationale) : T.mirror(firstName(other?.display_name), other?.kind ?? null, rationale));
+  if (pending && pending.user_a === me.id) {
+    // An unanswered offer only this person has seen: a new ask replaces it.
+    await store.updateMatch(pending.id, { status: "expired" });
+  } else if (pending) {
+    // Someone is waiting on their answer: re-send it instead of starting another.
+    const other = await store.getUser(pending.user_a);
+    return say(T.mirror(firstName(other?.display_name), other?.kind ?? null, pending.rationale_b));
   }
   if (open.some((match) => match.status === "a_yes" && match.user_a === me.id)) return say(T.stillWaiting);
 
+  const proposal = await proposeBest(store, me, purpose, wantKind);
+  return say(proposal ?? T.nobodyNear);
+}
+
+/**
+ * Finds the best person near `me`, stores a proposed match with `me` as A
+ * and returns the question for `me`, or null when nobody fits. Nobody is
+ * texted here: the other person hears about it only once `me` says yes.
+ * Real people who already have an intro waiting on their answer are skipped,
+ * so nobody gets two at once.
+ */
+async function proposeBest(store: Store, me: User, purpose: Purpose | null, wantKind: User["kind"]): Promise<string | null> {
   const chosen: Purpose = purpose ?? me.purposes[0] ?? "coffee";
   const demo = me.channel === "web";
   let candidates = await store.findCandidates(me, { demo, maxKm: MAX_KM, limit: 20 });
@@ -256,19 +269,37 @@ async function findMatch(store: Store, me: User, purpose: Purpose | null, wantKi
     if (filtered.length > 0) candidates = filtered;
   }
   const ranked = await rankMatches(toPerson(me), candidates.map(toPerson), chosen);
-  const top = ranked[0];
-  if (!top) return say(T.nobodyNear);
-  const them = candidates.find((candidate) => candidate.id === top.candidateId)!;
-  await store.createMatch({
-    user_a: me.id,
-    user_b: them.id,
-    purpose: chosen,
-    score: top.score,
-    rationale_a: top.rationaleForMe,
-    rationale_b: top.rationaleForThem,
-    opener: top.opener,
+  for (const top of ranked) {
+    const them = candidates.find((candidate) => candidate.id === top.candidateId)!;
+    if (!them.is_demo && awaiting(await store.openMatchesFor(them.id), them.id)) continue;
+    await store.createMatch({
+      user_a: me.id,
+      user_b: them.id,
+      purpose: chosen,
+      score: top.score,
+      rationale_a: top.rationaleForMe,
+      rationale_b: top.rationaleForThem,
+      opener: top.opener,
+    });
+    return T.propose(firstName(them.display_name), them.kind, top.rationaleForMe);
+  }
+  return null;
+}
+
+/**
+ * The last onboarding message: what Moka understood, plus a first intro
+ * straight away when someone fits, so nobody has to know to ask. People
+ * who joined earlier are in the pool, so a newcomer is offered them, and
+ * they get texted once the newcomer says yes.
+ */
+export async function readyMessage(store: Store, user: User, pitch: string): Promise<string> {
+  // Hiring is always across the aisle; coffee and cofounder search can go either way.
+  const wantKind = user.purposes.includes("hiring") && user.kind ? (user.kind === "engineer" ? "founder" : "engineer") : null;
+  const proposal = await proposeBest(store, user, null, wantKind).catch((error) => {
+    console.error("[brain] match on join failed:", error instanceof Error ? error.message : error);
+    return null;
   });
-  return say(T.propose(firstName(them.display_name), them.kind, top.rationaleForMe));
+  return proposal ? T.readyWithMatch(user.kind, pitch, proposal) : T.readyNoMatch(user.kind, pitch);
 }
 
 async function answer(store: Store, me: User, yes: boolean): Promise<Outcome> {
