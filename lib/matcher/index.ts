@@ -134,8 +134,8 @@ export function pitchPhrase(pitch: string | null): string {
   const cleaned = (pitch ?? "")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/^(we are|we're|i am|i'm|im)\s+/i, "")
-    .replace(/^(building|making|working on|work on|creating)\s+/i, "")
+    .replace(/^(we are|we're|i am|i'm|im|we|i)\s+/i, "")
+    .replace(/^(building|build|making|make|working on|work on|creating|create|developing|develop|writing|write)\s+/i, "")
     .replace(/[.!]+$/, "");
   return cleaned;
 }

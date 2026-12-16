@@ -8,6 +8,8 @@ import { checkTurnLimits, LIMITS, takeEnrichSlot } from "./rateLimit";
 import { redact, redactPhone } from "./redact";
 import { domainRules } from "./luxor";
 import { pickSpots } from "./spots";
+import { T } from "./brain/templates";
+import { pitchPhrase } from "./matcher";
 
 delete process.env.OPENAI_API_KEY;
 
@@ -103,5 +105,20 @@ describe("luxor and spots helpers", () => {
     const spots = ["a", "b", "c", "d"].map((name, i) => ({ osm_id: String(i), name, kind: "cafe" as const, lat: 0, lng: 0 }));
     const picked = pickSpots(spots, 3);
     expect(new Set(picked.map((spot) => spot.name)).size).toBe(3);
+  });
+});
+
+describe("message wording", () => {
+  it("turns a first-person pitch into a phrase", () => {
+    expect(pitchPhrase("I build Rust infra for GPU clusters.")).toBe("Rust infra for GPU clusters");
+    expect(pitchPhrase("We're building payroll for dental clinics")).toBe("payroll for dental clinics");
+    expect(T.ready("engineer", "I build Rust infra")).toContain("you work on Rust infra.");
+  });
+
+  it("never greets an unnamed person as 'you' next to a name", () => {
+    const opener = "Hi {me} and {them}, you could compare GPU schedulers.";
+    expect(T.groupOpener(opener, null, "Maya")).toMatch(/^Hi you two, /);
+    expect(T.groupOpener(opener, "Sam", "Maya")).toMatch(/^Hi Sam and Maya, /);
+    expect(T.groupOpener("{me}, meet {them}: both on infra.", null, "Maya")).toMatch(/^Hey, meet Maya/);
   });
 });

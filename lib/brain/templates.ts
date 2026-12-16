@@ -52,8 +52,11 @@ export const T = {
 
   /** First message of the group chat. Polls have no question, so this says what the poll is for. */
   groupOpener: (opener: string, a: string | null, b: string | null) => {
-    // Without a name, "{me}, meet {them}" reads as "Hey, meet Priya"; elsewhere "{me}" becomes "you".
+    // Without a name, "{me}, meet {them}" reads as "Hey, meet Priya", "Hi {me} and {them}" as
+    // "Hi you two" (both people read the group, so "you and Priya" is ambiguous); elsewhere "{me}" becomes "you".
+    const unnamedPair = /\{me\} and \{them\}|\{them\} and \{me\}/g;
     const text = opener
+      .replace(unnamedPair, (pair) => (a && b ? pair : "you two"))
       .replace(/^\{me\}/, a ?? "Hey")
       .replaceAll("{me}", a ?? "you")
       .replaceAll("{them}", b ?? "your match");

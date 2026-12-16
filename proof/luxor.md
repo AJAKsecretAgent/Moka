@@ -29,8 +29,9 @@ Backstops so no sandbox outlives its job: `maxDurationMs` of 5 minutes, the stal
 
 A Luxor workspace that has never bought credits gets a **restricted network**: only common developer services are reachable, so arbitrary company sites fail until credits are bought. `lib/luxor.ts` records `session.networkMode` in each run's `input.network_mode`.
 
-- [ ] PENDING: network mode seen on the first run (`FULL` or `RESTRICTED`).
-- [ ] PENDING: credit balance after signing up.
+- [x] 15 Dec 2026, test sandbox `01a27cf2-b923-7718-bff7-728a2fbe34ed` (closed after the test): `networkMode` = `RESTRICTED`. Reachable: github.com, registry.npmjs.org, vercel.com, api.openai.com, *.supabase.co. Not reachable (`ENOTFOUND`): example.com, www.ycombinator.com, yc-oss.github.io, *.vercel.app. Creating a sandbox with `allowDomains` naming any other site is refused: "none of the requested domains are reachable until the workspace purchases credits". No Playwright browsers in the default image.
+- [x] 15 Dec 2026, after a $20 top-up (granted credits do not lift the restriction; a purchase does): test sandbox `01a27cf5-e1e6-7549-b2fa-bb1f91b8a112` (closed after the test) created with `allowDomains` [example.com, www.ycombinator.com, yc-oss.github.io, moka.vercel.app]: `networkMode` = `FULL`. All four returned 200; github.com, which was not on the list, failed with `ENOTFOUND`, so the egress allow-list is enforced.
+- [x] Credit balance after signing up: $100.00 (15 Dec 2026), assigned through the Merry Shipmas event page.
 
 ## Recorded runs
 
