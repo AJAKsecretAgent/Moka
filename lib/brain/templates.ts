@@ -29,6 +29,7 @@ export const T = {
   vibeRetry: VIBE_RETRY,
   /** "vibe check" from someone already onboarded. */
   vibeCheckAgain: vibeCheckMessage("Sure."),
+  card: (url: string) => `Here's your Moka card, share it if you like: ${url}`,
   vibeSaved: (archetype: string | null) =>
     archetype ? `You're ${article(archetype)} ${archetype}. Saved, I'll use it for your next intro.` : "No problem, nothing changed.",
   /** After the vibe check, folded into the site question so it costs no extra message. */
@@ -91,6 +92,6 @@ export const T = {
       ? `Forward this: "Text ${line} START to meet founders and engineers near you, no resumes."`
       : "Forward this: \"Text Moka START to meet founders and engineers near you, no resumes.\"",
   updated: "Updated.",
-  help: "I find you one founder or engineer nearby worth a coffee, then open a group chat with you both. Text 'coffee with a founder this week' to start, or 'vibe check' to redo your personality test.",
+  help: "I find you one founder or engineer nearby worth a coffee, then open a group chat with you both. Text 'coffee with a founder this week' to start, 'vibe check' to redo your personality test, or 'my card' for your profile card.",
   smalltalk: "Ha. When you want an intro, text 'coffee with a founder this week'.",
 };

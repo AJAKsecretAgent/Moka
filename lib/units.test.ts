@@ -174,3 +174,26 @@ describe("vibe check", () => {
     expect(ranked.map((match) => match.candidateId)).toEqual(["alike", "unlike"]);
   });
 });
+
+describe("personality card", () => {
+  const id = "6164497a-492b-4296-9cf6-754b8a90078e";
+  it("accepts its own token and rejects forged or edited ones", async () => {
+    const { cardToken, userIdFromCardToken } = await import("./card");
+    const token = cardToken(id);
+    expect(userIdFromCardToken(token)).toBe(id);
+    expect(userIdFromCardToken(`${id}.0000000000aaaaaaaaaa`)).toBeNull();
+    expect(userIdFromCardToken(token.replace("6164", "6165"))).toBeNull();
+    expect(userIdFromCardToken("not-a-token")).toBeNull();
+  });
+
+  it("never shows a phone number or email", async () => {
+    const { cardView } = await import("./card");
+    const store = new MemoryStore();
+    const user = await store.createUser({ channel: "imessage", sender_key: "+14155550142", display_name: "Sam Lee", kind: "engineer", purposes: ["coffee"], pitch: "ios apps", personality: personalityFromLetters("abbab") });
+    const view = JSON.stringify(cardView(user));
+    expect(view).not.toContain("4155550142");
+    expect(view).toContain("Sam");
+    expect(view).not.toContain("Lee");
+    expect(view).toContain("Ringleader");
+  });
+});

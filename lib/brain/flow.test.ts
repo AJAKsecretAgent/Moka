@@ -193,6 +193,9 @@ describe("vibe check retake", () => {
     expect(ready.onboarding_step).toBe("ready");
     expect(ready.personality?.skipped).toBe(true);
 
+    const card = await turn("my card");
+    expect(card.replies[0]).toMatch(/\/card\/[0-9a-f-]{36}\.[0-9a-f]{20}$/);
+
     const ask = await turn("vibe check");
     expect(ask.replies).toEqual([T.vibeCheckAgain]);
     const saved = await turn("bbbbb");

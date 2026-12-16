@@ -705,3 +705,156 @@ h2 {
     transition: none !important;
   }
 }
+
+/* ---------- personality card (/card/<token>) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.card-page {
+  max-width: 560px;
+  overflow-wrap: anywhere;
+  margin: 0 auto;
+  padding: 40px 20px 56px;
+}
+
+.vibe-card {
+  padding: 28px 26px 24px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 70% at 100% 0%, var(--orange-soft), transparent 60%),
+    var(--bg-raised);
+}
+
+.vibe-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vibe-logo {
+  border-radius: 10px;
+}
+
+.vibe-brand {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--orange);
+}
+
+.vibe-who {
+  margin: 28px 0 4px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.vibe-archetype {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 8vw, 2.9rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.vibe-summary {
+  margin: 12px 0 0;
+  color: var(--cream-dim);
+}
+
+.vibe-bars {
+  display: grid;
+  gap: 14px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vibe-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  font-size: 0.88rem;
+}
+
+.vibe-end {
+  color: var(--muted);
+}
+
+.vibe-end.on {
+  color: var(--cream);
+}
+
+.vibe-end.right {
+  text-align: right;
+}
+
+.vibe-track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.vibe-dot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--orange);
+  transform: translate(-50%, -50%);
+}
+
+.vibe-facts {
+  display: grid;
+  gap: 14px;
+  margin: 28px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.vibe-facts dt {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.vibe-facts dd {
+  margin: 2px 0 0;
+}
+
+.vibe-actions {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 24px;
+  padding: 0 6px;
+}
+
+.vibe-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.vibe-actions .cta {
+  margin-top: 8px;
+}
+
+.bubble-link {
+  color: var(--orange);
+  font-weight: 600;
+}

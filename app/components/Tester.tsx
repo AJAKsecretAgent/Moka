@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 type Bubble =
   | { id: string; from: "me" | "moka"; text: string }
@@ -27,8 +27,22 @@ const SUGGESTIONS: Record<string, string[]> = {
   asked_vibe_again: ["abbab", "skip"],
   asked_pitch: ["example.com, Palo Alto", "no site yet, Mission, San Francisco"],
   asked_oneliner: ["rust and infra, mostly gpu schedulers"],
-  ready: ["coffee with a founder near me this week", "spin", "vibe check"],
+  ready: ["coffee with a founder near me this week", "my card", "vibe check"],
 };
+
+/** Moka's own links (the personality card) are clickable; nothing else is. */
+function withLinks(text: string): ReactNode {
+  const parts = text.split(/(https?:\/\/\S+\/card\/[\w.-]+)/);
+  return parts.map((part, i) =>
+    i % 2 === 1 ? (
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="bubble-link">
+        your card
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
 
 function newSessionId(): string {
   return crypto.randomUUID().replace(/-/g, "");
@@ -178,7 +192,7 @@ export function Tester() {
           if (bubble.from === "note") return <p key={bubble.id} className="note">{bubble.text}</p>;
           return (
             <p key={bubble.id} className={`bubble ${bubble.from}`}>
-              {bubble.text}
+              {withLinks(bubble.text)}
             </p>
           );
         })}

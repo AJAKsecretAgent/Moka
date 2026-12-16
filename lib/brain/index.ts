@@ -13,6 +13,7 @@ import { geocode } from "../geo";
 import { classify, normalize, type Intent } from "./intents";
 import { cleanPitch, markReady, onboard } from "./onboarding";
 import { firstName, T } from "./templates";
+import { cardUrl } from "../card";
 
 export type Action =
   | { type: "start_enrich"; userId: string }
@@ -166,6 +167,11 @@ export async function handleTurn(store: Store, input: TurnInput, options: TurnOp
   if (user.onboarding_step !== "ready") {
     const step = await onboard(store, user, text, enrichGate);
     return { ...base, ...step };
+  }
+
+  // "my card": a private link to the personality card (lib/card.ts).
+  if (/^(my )?(moka )?(card|profile|vibe card)[.!?]*$/i.test(text)) {
+    return { ...base, user, replies: [T.card(cardUrl(user.id))], actions: [] };
   }
 
   // "vibe check" / "personality test": take or retake it without redoing onboarding.
