@@ -64,7 +64,6 @@ export default async function Home() {
   const startups = points.filter((point) => point.kind === "startup").length;
   // Everyone who texted counts as a member, with or without a site or a place.
   const members = stats?.members ?? points.filter((point) => point.kind === "user").length;
-  const demos = points.filter((point) => point.kind === "demo").length;
 
   return (
     <main className="page">
@@ -129,7 +128,7 @@ export default async function Home() {
             <div className="panel-head">
               <h2>Nearby</h2>
               <span className="meta">
-                {startups} startups · {members} members{demos ? ` · ${demos} demo` : ""} · ~1 km precision
+                {startups} startups · {members} members · ~1 km precision
               </span>
             </div>
             <MapView points={points} />
