@@ -7,6 +7,7 @@ vi.mock("../geo", () => ({
       "palo alto": { lat: 37.4419, lng: -122.143, city: "Palo Alto" },
       "menlo park": { lat: 37.4529, lng: -122.1817, city: "Menlo Park" },
       berlin: { lat: 52.52, lng: 13.405, city: "Berlin" },
+      reykjavik: { lat: 64.1466, lng: -21.9426, city: "Reykjavik" },
     };
     return places[place.toLowerCase().trim()] ?? null;
   }),
@@ -19,7 +20,7 @@ vi.mock("../spots", () => ({
 import { MemoryStore } from "../db";
 import { executeActions, sendReplies } from "./execute";
 import { anchorDemos, handleTurn } from "./index";
-import { MAX_KM } from "../matcher";
+import { MAX_KM, haversineKm } from "../matcher";
 import { T } from "./templates";
 
 for (const key of ["OPENAI_API_KEY", "LINQ_API_KEY", "LUXOR_AUTH_TOKEN", "SUPABASE_URL"]) delete process.env[key];
@@ -112,13 +113,13 @@ describe("browser tester flow", () => {
     await webTurn("START", "far");
     await webTurn("founder, coffee", "far");
     await webTurn("aabaa", "far");
-    await webTurn("Berlin", "far");
+    await webTurn("Reykjavik", "far"); // no demo city within 30 miles
     await webTurn("a tool that turns invoices into ledgers", "far");
     const ask = await webTurn("coffee with someone near me", "far");
     expect(ask.replies[0]).toMatch(/Want an intro/);
     const me = (await store.getUserBySender("web:far"))!;
     const anchored = anchorDemos(me, await store.findCandidates(me, { demo: true, maxKm: MAX_KM, limit: 20 }));
-    expect(anchored.every((demo) => Math.abs(demo.lat! - 52.52) < 1)).toBe(true);
+    expect(anchored.every((demo) => haversineKm({ lat: me.lat!, lng: me.lng! }, { lat: demo.lat!, lng: demo.lng! }) <= 12.5)).toBe(true);
   });
 
   it("re-asks the place when it cannot be found", async () => {
