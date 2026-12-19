@@ -78,6 +78,23 @@ export const config = {
   get authSecret() {
     return read("AUTH_SECRET") ?? read("MS_HASH_SECRET");
   },
+  /** Outgoing email for map invites (lib/mailer.ts). Gmail by default: SMTP_USER plus an app password. */
+  get smtpHost() {
+    return read("SMTP_HOST") ?? "smtp.gmail.com";
+  },
+  get smtpPort() {
+    return readInt("SMTP_PORT", 465);
+  },
+  get smtpUser() {
+    return read("SMTP_USER");
+  },
+  get smtpPass() {
+    return read("SMTP_PASS")?.replace(/\s+/g, "");
+  },
+  /** The postal address every invite email must carry (US CAN-SPAM). A P.O. box is fine. */
+  get postalAddress() {
+    return read("MOKA_POSTAL_ADDRESS");
+  },
   get version() {
     return (read("VERCEL_GIT_COMMIT_SHA") ?? "dev").slice(0, 7);
   },

@@ -9,7 +9,7 @@ import { demoPool, poolSenderKey } from "./matcher/demoPool";
 import { FIXTURES } from "./matcher/fixtures";
 import { localMemberCount, localMembers } from "./localMembers";
 import { cosine, haversineKm } from "./matcher";
-import type { Channel, LuxorRun, MatchRow, MatchStatus, Spot, Startup, Turn, User } from "./types";
+import type { Channel, Invite, LuxorRun, MatchRow, MatchStatus, Prospect, ProspectStatus, Spot, Startup, Turn, User } from "./types";
 
 export type NewUser = Pick<User, "channel" | "sender_key"> & Partial<Omit<User, "id" | "created_at" | "sender_hash">>;
 export type UserPatch = Partial<Omit<User, "id" | "created_at" | "sender_key" | "sender_hash">>;
@@ -21,7 +21,16 @@ export type NewTurn = Omit<Turn, "id" | "created_at">;
 export type NewRun = Pick<LuxorRun, "kind" | "user_id" | "input">;
 export type RunPatch = Partial<Omit<LuxorRun, "id" | "kind" | "started_at">>;
 export type Geo = { lat: number; lng: number; city: string | null };
-export type MapPoint = { lat: number; lng: number; label: string; kind: "user" | "demo" | "startup"; hiring?: boolean | null };
+/**
+ * One pin. Only ever "founder" or "engineer": the map never says whether
+ * someone has joined, so people who have not are not exposed (see
+ * supabase/migrations/0004_prospects.sql). ~1 km precision.
+ */
+export type MapPoint = { id: string; lat: number; lng: number; kind: "founder" | "engineer" };
+export type NewProspect = Pick<Prospect, "user_id" | "slug" | "company" | "website">;
+export type ProspectPatch = Partial<Omit<Prospect, "user_id" | "slug">>;
+/** Pins that can still be invited. */
+export const OPEN_PROSPECT: ProspectStatus[] = ["new", "emailing", "emailed"];
 
 /**
  * Everyone who texted Moka, whatever their profile still lacks. `members`
@@ -92,6 +101,21 @@ export interface Store {
   /** Counts one hit for `key` in the window and returns the new count. */
   rateLimitHit(key: string, windowStart: Date): Promise<number>;
 
+  /** Adds a prospect, or updates its company and site; never touches its status. */
+  upsertProspect(input: NewProspect): Promise<void>;
+  getProspect(userId: string): Promise<Prospect | null>;
+  getProspectByCode(code: string): Promise<Prospect | null>;
+  /** The prospect someone texted the code of and has not finished claiming. */
+  prospectClaimedBy(userId: string): Promise<Prospect | null>;
+  /** Applies the patch only when the status is one of `from`; false when it was not. One atomic update. */
+  moveProspect(userId: string, from: ProspectStatus[], patch: ProspectPatch): Promise<boolean>;
+
+  /** False when this inviter already invited this target. */
+  addInvite(inviter: string, target: string): Promise<boolean>;
+  /** Waiting invites, oldest first: for one target, or all of them. */
+  waitingInvites(target?: string): Promise<Invite[]>;
+  updateInvite(id: string, patch: Partial<Pick<Invite, "status" | "target">>): Promise<void>;
+
   getGeocache(query: string): Promise<Geo | "miss" | null>;
   setGeocache(query: string, value: Geo | null): Promise<void>;
 
@@ -137,6 +161,8 @@ type MemoryState = {
   rates: Map<string, number>;
   geocache: Map<string, Geo | null>;
   startups: Map<string, Startup>;
+  prospects: Map<string, Prospect>;
+  invites: Map<string, Invite>;
 };
 
 function demoUsers(): User[] {
@@ -211,6 +237,8 @@ function freshMemoryState(): MemoryState {
     rates: new Map(),
     geocache: new Map(),
     startups: new Map(),
+    prospects: new Map(),
+    invites: new Map(),
   };
 }
 
@@ -310,21 +338,25 @@ export class MemoryStore implements Store {
     return stats;
   }
   async mapPoints() {
-    const points: MapPoint[] = [];
+    // Same rules as map_points() in 0004_prospects.sql.
+    const points: Array<MapPoint & { demo: boolean; at: string }> = [];
     for (const user of this.state.users.values()) {
-      if (user.lat === null || user.lng === null || !user.opted_in_at || user.channel === "web") continue;
+      if (user.lat === null || user.lng === null || !user.opted_in_at || user.channel !== "imessage") continue;
+      if (user.is_demo) {
+        const prospect = this.state.prospects.get(user.id);
+        if (!prospect || !OPEN_PROSPECT.includes(prospect.status)) continue;
+      } else if (user.kind !== "founder" && user.kind !== "engineer") continue;
       points.push({
+        id: user.id,
         lat: coarse(user.lat),
         lng: coarse(user.lng),
-        kind: user.is_demo ? "demo" : "user",
-        label: user.kind ?? user.enriched?.role ?? "member",
+        kind: user.is_demo ? "founder" : (user.kind as MapPoint["kind"]),
+        demo: user.is_demo,
+        at: user.created_at,
       });
     }
-    for (const startup of this.state.startups.values()) {
-      if (startup.lat === null || startup.lng === null) continue;
-      points.push({ lat: coarse(startup.lat), lng: coarse(startup.lng), kind: "startup", label: startup.name, hiring: startup.hiring });
-    }
-    return points;
+    points.sort((a, b) => Number(a.demo) - Number(b.demo) || b.at.localeCompare(a.at));
+    return points.slice(0, 3000).map(({ id, lat, lng, kind }) => ({ id, lat, lng, kind }));
   }
 
   async createMatch(input: NewMatch) {
@@ -458,6 +490,57 @@ export class MemoryStore implements Store {
     return count;
   }
 
+  async upsertProspect(input: NewProspect) {
+    const existing = this.state.prospects.get(input.user_id);
+    if (existing) Object.assign(existing, { company: input.company, website: input.website });
+    else
+      this.state.prospects.set(input.user_id, {
+        ...input,
+        contact_email: null,
+        status: "new",
+        claim_code: null,
+        emailed_at: null,
+        claimed_by: null,
+      });
+  }
+  async getProspect(userId: string) {
+    const prospect = this.state.prospects.get(userId);
+    return prospect ? clone(prospect) : null;
+  }
+  async getProspectByCode(code: string) {
+    for (const prospect of this.state.prospects.values()) if (prospect.claim_code === code) return clone(prospect);
+    return null;
+  }
+  async prospectClaimedBy(userId: string) {
+    for (const prospect of this.state.prospects.values()) {
+      if (prospect.claimed_by === userId && prospect.status === "emailed") return clone(prospect);
+    }
+    return null;
+  }
+  async moveProspect(userId: string, from: ProspectStatus[], patch: ProspectPatch) {
+    const prospect = this.state.prospects.get(userId);
+    if (!prospect || !from.includes(prospect.status)) return false;
+    Object.assign(prospect, clone(patch));
+    return true;
+  }
+
+  async addInvite(inviter: string, target: string) {
+    for (const invite of this.state.invites.values()) if (invite.inviter === inviter && invite.target === target) return false;
+    const invite: Invite = { id: randomUUID(), inviter, target, status: "waiting", created_at: nowIso() };
+    this.state.invites.set(invite.id, invite);
+    return true;
+  }
+  async waitingInvites(target?: string) {
+    return [...this.state.invites.values()]
+      .filter((invite) => invite.status === "waiting" && (target === undefined || invite.target === target))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map(clone);
+  }
+  async updateInvite(id: string, patch: Partial<Pick<Invite, "status" | "target">>) {
+    const invite = this.state.invites.get(id);
+    if (invite) Object.assign(invite, patch);
+  }
+
   async getGeocache(query: string) {
     if (!this.state.geocache.has(query)) return null;
     return this.state.geocache.get(query) ?? "miss";
@@ -480,6 +563,8 @@ const USER_COLUMNS =
   "id,channel,sender_key,sender_hash,display_name,kind,purposes,pitch,url,enriched,personality,city,lat,lng,onboarding_step,embedding,opted_in_at,last_inbound_at,linq_chat_id,is_demo,created_at";
 
 type Row = Record<string, unknown>;
+
+const PROSPECT_COLUMNS = "user_id,slug,company,website,contact_email,status,claim_code,emailed_at,claimed_by";
 
 /** pgvector comes back through PostgREST as the string "[1,2,...]". */
 function parseEmbedding(value: unknown): number[] | null {
@@ -579,37 +664,13 @@ export class SupabaseStore implements Store {
     return { members, settingUp, noPlace, noSite, onMap: members - settingUp - noPlace, browser };
   }
   async mapPoints() {
-    const users = check(
-      await this.db
-        .from("users")
-        .select("lat,lng,kind,enriched,is_demo,channel")
-        .not("opted_in_at", "is", null)
-        .not("lat", "is", null)
-        .neq("channel", "web")
-        // Real people first, so the demo pool can never push them past the row limit.
-        .order("is_demo", { ascending: true })
-        .limit(1000),
-      "mapPoints users",
-    ) as Row[];
-    const startups = check(
-      await this.db.from("startups").select("name,lat,lng,hiring").not("lat", "is", null).limit(500),
-      "mapPoints startups",
-    ) as Row[];
-    return [
-      ...users.map((row) => ({
-        lat: coarse(Number(row.lat)),
-        lng: coarse(Number(row.lng)),
-        kind: (row.is_demo ? "demo" : "user") as MapPoint["kind"],
-        label: String(row.kind ?? (row.enriched as { role?: string | null } | null)?.role ?? "member"),
-      })),
-      ...startups.map((row) => ({
-        lat: coarse(Number(row.lat)),
-        lng: coarse(Number(row.lng)),
-        kind: "startup" as const,
-        label: String(row.name ?? "startup"),
-        hiring: (row.hiring as boolean | null) ?? null,
-      })),
-    ];
+    const rows = check(await this.db.rpc("map_points"), "mapPoints") as Row[];
+    return (rows ?? []).map((row) => ({
+      id: String(row.id),
+      lat: Number(row.lat),
+      lng: Number(row.lng),
+      kind: (row.kind === "engineer" ? "engineer" : "founder") as MapPoint["kind"],
+    }));
   }
 
   async createMatch(input: NewMatch) {
@@ -776,6 +837,50 @@ export class SupabaseStore implements Store {
     return Number(
       check(await this.db.rpc("rate_limit_hit", { p_key: key, p_window: windowStart.toISOString() }), "rateLimitHit"),
     );
+  }
+
+  async upsertProspect(input: NewProspect) {
+    check(await this.db.from("prospects").upsert({ ...input, updated_at: nowIso() }, { onConflict: "user_id" }), "upsertProspect");
+  }
+  async getProspect(userId: string) {
+    return check(await this.db.from("prospects").select(PROSPECT_COLUMNS).eq("user_id", userId).maybeSingle(), "getProspect") as Prospect | null;
+  }
+  async getProspectByCode(code: string) {
+    return check(await this.db.from("prospects").select(PROSPECT_COLUMNS).eq("claim_code", code).maybeSingle(), "getProspectByCode") as Prospect | null;
+  }
+  async prospectClaimedBy(userId: string) {
+    const data = check(
+      await this.db.from("prospects").select(PROSPECT_COLUMNS).eq("claimed_by", userId).eq("status", "emailed").limit(1),
+      "prospectClaimedBy",
+    ) as Prospect[];
+    return data?.[0] ?? null;
+  }
+  async moveProspect(userId: string, from: ProspectStatus[], patch: ProspectPatch) {
+    const data = check(
+      await this.db
+        .from("prospects")
+        .update({ ...patch, updated_at: nowIso() })
+        .eq("user_id", userId)
+        .in("status", from)
+        .select("user_id"),
+      "moveProspect",
+    ) as Row[];
+    return (data ?? []).length === 1;
+  }
+
+  async addInvite(inviter: string, target: string) {
+    const result = await this.db.from("invites").insert({ inviter, target });
+    if (result.error?.code === "23505") return false;
+    check(result, "addInvite");
+    return true;
+  }
+  async waitingInvites(target?: string) {
+    let query = this.db.from("invites").select("*").eq("status", "waiting");
+    if (target !== undefined) query = query.eq("target", target);
+    return (check(await query.order("created_at", { ascending: true }).limit(500), "waitingInvites") as Invite[]) ?? [];
+  }
+  async updateInvite(id: string, patch: Partial<Pick<Invite, "status" | "target">>) {
+    check(await this.db.from("invites").update(patch).eq("id", id), "updateInvite");
   }
 
   async getGeocache(query: string) {

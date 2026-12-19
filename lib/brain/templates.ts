@@ -101,6 +101,8 @@ export const T = {
     line
       ? `Forward this: "Text ${line} START to meet founders, engineers and designers near you, no resumes."`
       : "Forward this: \"Text Moka START to meet founders, engineers and designers near you, no resumes.\"",
+  /** "START <code>" from someone already in, with nobody waiting on them. */
+  claimedReady: "You're already in, and your profile is the one on the map now. Text 'coffee with a founder this week' whenever you want.",
   updated: "Updated.",
   help: "I find you one person nearby worth a coffee (founders, engineers, designers, anyone building), then open a group chat with you both. Text 'coffee with a founder this week' to start, 'vibe check' to redo your personality test, 'my card' for your profile card, or 'login' to sign in on the web.",
   smalltalk: "Ha. When you want an intro, text 'coffee with a founder this week'.",

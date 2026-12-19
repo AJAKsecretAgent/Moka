@@ -24,7 +24,9 @@ async function main() {
   console.log(`fetching ${YC_LIST} ...`);
   const response = await fetch(YC_LIST, { signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error(`yc list ${response.status}`);
-  const personas = pickPersonas((await response.json()) as YcCompany[]);
+  const companies = (await response.json()) as YcCompany[];
+  const bySlug = new Map(companies.map((company) => [`demo:yc:${company.slug?.toLowerCase().replace(/[^a-z0-9-]/g, "")}`, company]));
+  const personas = pickPersonas(companies);
   console.log(`${personas.length} usable listings; making ${target} demo profiles`);
 
   const scratch = new MemoryStore(); // where the chats happen
@@ -37,6 +39,13 @@ async function main() {
 
   for (const persona of personas) {
     if (done >= target) break;
+    // A company that asked to be removed, or whose pin became a member, never comes back.
+    const existingPin = store ? await store.getUserBySender(persona.senderKey) : null;
+    const pinState = existingPin ? (await store!.getProspect(existingPin.id))?.status : null;
+    if (pinState === "removed" || pinState === "claimed") {
+      skipped.set(pinState, (skipped.get(pinState) ?? 0) + 1);
+      continue;
+    }
     const chat = await chatWithMoka(scratch, persona);
     if (!chat.ok) {
       const reason = chat.reason.replace(/:.*/, "");
@@ -47,15 +56,24 @@ async function main() {
     if (store) {
       const existing = await store.getUserBySender(persona.senderKey);
       if (existing && !existing.is_demo) throw new Error(`${persona.senderKey} exists and is not a demo profile; refusing to touch it`);
+      let pinId: string;
       if (existing) {
         const fields: Record<string, unknown> = { ...profile };
         delete fields.sender_key; // the key never changes
-        await store.updateUser(existing.id, fields);
+        pinId = (await store.updateUser(existing.id, fields)).id;
         counts.updated += 1;
       } else {
-        await store.createUser(profile);
+        pinId = (await store.createUser(profile)).id;
         counts.inserted += 1;
       }
+      // The private side of the pin: which company it is, for the invite email. Never shown.
+      const company = bySlug.get(persona.senderKey);
+      await store.upsertProspect({
+        user_id: pinId,
+        slug: persona.senderKey.slice("demo:yc:".length),
+        company: company?.name ?? null,
+        website: company?.website ?? null,
+      });
     }
     done += 1;
     counts[chat.user.kind === "engineer" ? "engineer" : "founder"] += 1;

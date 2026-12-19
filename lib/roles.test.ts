@@ -145,7 +145,7 @@ describe("members with missing data", () => {
     await handleTurn(store, { channel: "web", senderKey: "web:s1", text: "START" });
 
     expect(await store.memberStats()).toEqual({ members: 3, settingUp: 1, noPlace: 1, noSite: 2, onMap: 1, browser: 1 });
-    expect((await store.mapPoints()).filter((point) => point.kind === "user")).toHaveLength(1);
+    expect((await store.mapPoints()).map((point) => point.kind)).toEqual(["engineer"]);
   });
 });
 

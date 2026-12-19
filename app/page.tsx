@@ -57,9 +57,8 @@ function runTarget(run: LuxorRun): string {
 export default async function Home() {
   const [{ runs, points, stats, error }, signedIn] = await Promise.all([loadData(), currentUserId()]);
   const number = config.linqFromNumber;
-  const startups = points.filter((point) => point.kind === "startup").length;
-  // Everyone who texted counts as a member, with or without a site or a place.
-  const members = stats?.members ?? points.filter((point) => point.kind === "user").length;
+  // Everyone who texted counts as a member, with or without a site or a place. Pins are not members.
+  const members = stats?.members ?? null;
 
   return (
     <main className="page">
@@ -122,16 +121,15 @@ export default async function Home() {
         <div className="col">
           <div className="panel">
             <div className="panel-head">
-              <h2>Nearby</h2>
+              <h2>Builders near you</h2>
               <span className="meta">
-                {startups} startups · {members} members · ~1 km precision
+                {members !== null ? `${members} members · ` : ""}~1 km precision
               </span>
             </div>
-            <MapView points={points} />
+            <MapView points={points} signedIn={Boolean(signedIn)} />
             <div className="legend" aria-hidden>
-              <span><i className="dot dot-user" />member</span>
-              <span><i className="dot dot-demo" />demo profile</span>
-              <span><i className="dot dot-startup" />startup</span>
+              <span><i className="dot dot-founder" />founder</span>
+              <span><i className="dot dot-engineer" />engineer</span>
             </div>
           </div>
 

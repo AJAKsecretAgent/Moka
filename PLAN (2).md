@@ -421,3 +421,14 @@ Env additions: `LINQ_GROUP_MODE`, `LUXOR_IMAGE`, `REPO_URL`, `SHELLED_SHARE_URL`
 | `users.personality` jsonb (answers, trait scores, archetype, summary); `match_candidates` returns it | Character profile per user for matching | `supabase/migrations/0002_personality.sql` |
 | Match score 0.4·cosine + 0.25·purpose + 0.15·distance + 0.2·personality | Personality is 20% of the score | `lib/matcher/index.ts` |
 | New onboarding steps `asked_vibe`, `asked_vibe_again`; "vibe check" retakes it when ready | The test never blocks matching: one retry, then it moves on | `lib/brain/onboarding.ts` |
+
+## 13d. Changes on 19 Dec 2026 (builder map)
+
+| Change | Reason | Source |
+|---|---|---|
+| The map shows two pin kinds, founder and engineer, with no word on who has joined | People who haven't joined aren't exposed; the map is "builders near you" | Builder request |
+| Pins for real companies from yc-oss (`seed:crowd`), with a private `prospects` row (company, site, address, claim code, status) | A pin someone can invite must stand for a real company | `supabase/migrations/0004_prospects.sql` |
+| "Invite for coffee" on a pin: members are texted, companies get one email ever to their own published address | No text to anyone who hasn't texted Moka first (TCPA, Linq spam flags) | `lib/prospects.ts` |
+| `START <code>` claims a pin; the remove link takes it off for good | Yes builds the profile, no removes the pin | `lib/prospects.ts`, `app/remove/[token]` |
+| Email over Gmail SMTP with an app password; postal address in every email | No domain yet; CAN-SPAM | `lib/mailer.ts` |
+| Startup pins and the demo pool left the map | Only founders and engineers are pins | `app/page.tsx`, `map_points()` |

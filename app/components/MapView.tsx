@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-export type Point = { lat: number; lng: number; label: string; kind: "user" | "demo" | "startup"; hiring?: boolean | null };
+export type Point = { id: string; lat: number; lng: number; kind: "founder" | "engineer" };
 
 const STYLE = "https://tiles.openfreemap.org/styles/dark";
 const PALO_ALTO: [number, number] = [-122.15, 37.44];
@@ -15,22 +15,71 @@ function toGeoJSON(points: Point[]) {
     features: points.map((point) => ({
       type: "Feature" as const,
       geometry: { type: "Point" as const, coordinates: [point.lng, point.lat] },
-      properties: { label: point.label, kind: point.kind, hiring: point.hiring ? 1 : 0 },
+      properties: { id: point.id, kind: point.kind },
     })),
   };
 }
 
+/** Sends the invite and puts the answer in the popup. */
+async function sendInvite(id: string, status: HTMLElement, button: HTMLButtonElement) {
+  button.disabled = true;
+  status.textContent = "Sending…";
+  try {
+    const response = await fetch("/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to: id }),
+    });
+    const body = (await response.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+    status.textContent = body?.message ?? "Something went wrong. Try again in a minute.";
+    if (body?.ok) button.remove();
+    else button.disabled = false;
+  } catch {
+    status.textContent = "No connection. Try again.";
+    button.disabled = false;
+  }
+}
+
+/** The popup for one pin: its kind, and the invite button (or how to get one). */
+function popupContent(id: string, kind: string, signedIn: boolean): HTMLElement {
+  const root = document.createElement("div");
+  root.className = "pin-pop";
+  const title = document.createElement("strong");
+  title.textContent = kind;
+  root.append(title);
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  if (signedIn) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Invite for coffee";
+    button.addEventListener("click", () => void sendInvite(id, status, button));
+    root.append(button);
+  } else {
+    const link = document.createElement("a");
+    link.href = "/login";
+    link.textContent = "Sign in to invite";
+    root.append(link);
+  }
+  root.append(status);
+  return root;
+}
+
 /**
- * Startups and opted-in people, at ~1 km precision (rounded on the server).
+ * Founders and engineers, at ~1 km precision (rounded on the server).
  * The map is created once; the page refreshes every 10 s and new points
  * only replace the source data.
  */
-export function MapView({ points }: { points: Point[] }) {
+export function MapView({ points, signedIn }: { points: Point[]; signedIn: boolean }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const loaded = useRef(false);
   const key = useMemo(() => JSON.stringify(points), [points]);
   const latest = useRef(points);
+  const signedInRef = useRef(signedIn);
+  useEffect(() => {
+    signedInRef.current = signedIn;
+  }, [signedIn]);
 
   useEffect(() => {
     latest.current = points;
@@ -63,29 +112,29 @@ export function MapView({ points }: { points: Point[] }) {
           type: "circle",
           source: "points",
           paint: {
-            "circle-radius": ["match", ["get", "kind"], "startup", 5, 7],
-            "circle-color": ["match", ["get", "kind"], "startup", "#f8dcb0", "user", "#ff6a13", "#b8865a"],
+            "circle-radius": 7,
+            "circle-color": ["match", ["get", "kind"], "engineer", "#f8dcb0", "#ff6a13"],
             "circle-stroke-color": "#0c0b0a",
             "circle-stroke-width": 1.5,
             "circle-opacity": 0.9,
           },
         });
         loaded.current = true;
-        const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "map-popup" });
-        map.on("mouseenter", "points", (event) => {
-          const feature = event.features?.[0];
-          if (!feature) return;
+        const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, className: "map-popup", maxWidth: "240px" });
+        map.on("mouseenter", "points", () => {
           map.getCanvas().style.cursor = "pointer";
-          const { label, kind, hiring } = feature.properties as { label: string; kind: string; hiring: number };
-          const suffix = kind === "startup" ? (hiring ? " · hiring" : "") : kind === "demo" ? " · demo profile" : "";
-          popup
-            .setLngLat((feature.geometry as unknown as { coordinates: [number, number] }).coordinates)
-            .setText(`${label}${suffix}`)
-            .addTo(map);
         });
         map.on("mouseleave", "points", () => {
           map.getCanvas().style.cursor = "";
-          popup.remove();
+        });
+        map.on("click", "points", (event) => {
+          const feature = event.features?.[0];
+          if (!feature) return;
+          const { id, kind } = feature.properties as { id: string; kind: string };
+          popup
+            .setLngLat((feature.geometry as unknown as { coordinates: [number, number] }).coordinates)
+            .setDOMContent(popupContent(id, kind, signedInRef.current))
+            .addTo(map);
         });
         const pts = latest.current;
         if (pts.length > 1) {
@@ -109,5 +158,5 @@ export function MapView({ points }: { points: Point[] }) {
     };
   }, []);
 
-  return <div ref={container} className="map" role="img" aria-label="Map of nearby startups and members" />;
+  return <div ref={container} className="map" role="img" aria-label="Map of founders and engineers nearby" />;
 }

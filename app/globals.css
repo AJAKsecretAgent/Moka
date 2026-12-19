@@ -531,15 +531,11 @@ h2 {
   vertical-align: middle;
 }
 
-.dot-user {
+.dot-founder {
   background: var(--orange);
 }
 
-.dot-demo {
-  background: #b8865a;
-}
-
-.dot-startup {
+.dot-engineer {
   background: var(--cream);
 }
 
@@ -553,6 +549,62 @@ h2 {
 }
 
 .map-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+.map-popup .maplibregl-popup-close-button {
+  color: var(--cream);
+  font-size: 16px;
+  padding: 2px 6px;
+}
+
+.pin-pop {
+  display: grid;
+  gap: 8px;
+  padding: 4px 14px 2px 0;
+  min-width: 150px;
+}
+
+.pin-pop strong {
+  font-weight: 600;
+  text-transform: lowercase;
+}
+
+.pin-pop button,
+.pin-pop a {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #160a02;
+  font: 600 13px var(--font-sans);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pin-pop button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.pin-pop button:focus-visible,
+.pin-pop a:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 2px;
+}
+
+.pin-pop p {
+  margin: 0;
+  color: var(--muted, #c9b393);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pin-pop p:empty {
   display: none;
 }
 

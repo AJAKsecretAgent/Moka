@@ -4,6 +4,7 @@ import { config } from "@/lib/config";
 import { getStore } from "@/lib/db";
 import { leaveChat } from "@/lib/linq";
 import { terminateSandbox } from "@/lib/luxor";
+import { processWaitingInvites } from "@/lib/prospects";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,7 +21,8 @@ function authorized(header: string | null): boolean {
 
 /**
  * Daily (Vercel Hobby runs crons once a day): expire unanswered matches,
- * leave groups a day after their poll closed, and fail stuck Luxor runs.
+ * leave groups a day after their poll closed, fail stuck Luxor runs, and
+ * pass on map invites that were waiting.
  */
 export async function GET(request: Request) {
   if (!authorized(request.headers.get("authorization"))) {
@@ -28,7 +30,7 @@ export async function GET(request: Request) {
   }
   const store = getStore();
   const now = Date.now();
-  const report = { expired: 0, closed: 0, leaveFailed: 0, runsFailed: 0 };
+  const report = { expired: 0, closed: 0, leaveFailed: 0, runsFailed: 0, invitesOffered: 0 };
 
   for (const match of await store.staleMatches(new Date(now - 48 * HOUR))) {
     await store.updateMatch(match.id, { status: "expired" });
@@ -55,6 +57,12 @@ export async function GET(request: Request) {
     await terminateSandbox(run.sandbox_id);
     report.runsFailed++;
   }
+
+  // Map invites that waited for a member's earlier intro to settle (expired above).
+  report.invitesOffered = await processWaitingInvites(store).catch((error) => {
+    console.error("[cron] invites failed:", error instanceof Error ? error.message : error);
+    return 0;
+  });
 
   return NextResponse.json({ ok: true, ...report });
 }

@@ -16,6 +16,7 @@ import { firstName, T } from "./templates";
 import { cardUrl } from "../card";
 import { LOGIN_WORDS, loginUrl } from "../auth";
 import { parseRole, roleNoun, roleOf, withRole } from "../roles";
+import { attachClaim, CLAIM_TEXT, finishClaim } from "../prospects";
 
 export type Action =
   | { type: "start_enrich"; userId: string }
@@ -162,8 +163,15 @@ export async function handleTurn(store: Store, input: TurnInput, options: TurnOp
 
   if (!text) return { ...base, user, replies: user.onboarding_step === "new" ? [T.welcome] : [], actions: [] };
 
+  // "START <code>" from an invite email: claims that pin. It is a START all the same.
+  const claim = CLAIM_TEXT.exec(text);
+  if (claim && input.channel === "imessage" && (await attachClaim(store, user, claim[1])) && user.onboarding_step === "ready") {
+    const offer = await finishClaim(store, user);
+    return { ...base, user, replies: [offer ?? T.claimedReady], actions: [] };
+  }
+
   // A restart word always re-sends the welcome for people who are not onboarded yet.
-  if (/^start$/i.test(text) && user.onboarding_step !== "ready") {
+  if ((/^start$/i.test(text) || claim) && user.onboarding_step !== "ready") {
     if (user.onboarding_step === "enriching") return { ...base, user, replies: [T.stillReading], actions: [] };
     user = await store.updateUser(user.id, { onboarding_step: "asked_kind" });
     return { ...base, user, replies: [T.welcome], actions: [] };
@@ -325,6 +333,12 @@ async function proposeBest(store: Store, me: User, purpose: Purpose | null, want
 export async function readyMessage(store: Store, user: User, pitch: string): Promise<string> {
   // Hiring is always across the aisle; coffee and cofounder search can go either way.
   if (user.lat === null || user.lng === null) return T.readyNoPlace(user.kind, pitch);
+  // Came from an invite email: the person who invited them is the first intro.
+  const invited = await finishClaim(store, user).catch((error) => {
+    console.error("[brain] claim failed:", error instanceof Error ? error.message : error);
+    return null;
+  });
+  if (invited) return T.readyWithMatch(user.kind, pitch, invited);
   // Hiring is always across the aisle; coffee and cofounder search can go either way.
   const want: Want = !user.purposes.includes("hiring")
     ? null

@@ -115,3 +115,28 @@ export type Startup = {
 };
 
 export type LatLng = { lat: number; lng: number };
+
+/** A pin made from a real company's public listing; see supabase/migrations/0004_prospects.sql. Never shown. */
+export type ProspectStatus = "new" | "emailing" | "emailed" | "no_address" | "claimed" | "removed";
+
+export type Prospect = {
+  /** The demo profile that is the pin. */
+  user_id: string;
+  slug: string;
+  company: string | null;
+  website: string | null;
+  contact_email: string | null;
+  status: ProspectStatus;
+  claim_code: string | null;
+  emailed_at: string | null;
+  claimed_by: string | null;
+};
+
+/** "Invite for coffee" from the map. */
+export type Invite = {
+  id: string;
+  inviter: string;
+  target: string;
+  status: "waiting" | "matched" | "dropped";
+  created_at: string;
+};

@@ -110,8 +110,11 @@ describe("local members", () => {
     vi.stubEnv("MOKA_LOCAL_MEMBERS", "556");
     const store = new MemoryStore();
     const points = await store.mapPoints();
-    expect(points.filter((point) => point.kind === "user")).toHaveLength(556);
-    expect(points.filter((point) => point.kind === "demo")).toHaveLength(575);
+    // Local members who are founders or engineers are pins; the made-up demo pool never is (it has no prospect row).
+    const local = (await Promise.all(points.map((point) => store.getUser(point.id)))).filter(Boolean);
+    expect(local.every((user) => !user!.is_demo && user!.sender_key.startsWith("local:"))).toBe(true);
+    expect(points.length).toBeGreaterThan(300);
+    expect(points.length).toBeLessThanOrEqual(556);
 
     const me = await store.createUser({ channel: "imessage", sender_key: "+14155550142", lat: 37.77, lng: -122.42, onboarding_step: "ready", opted_in_at: new Date().toISOString() });
     const nearby = await store.findCandidates(me, { demo: false, maxKm: 48, limit: 20 });
@@ -130,9 +133,9 @@ describe("local members", () => {
   });
 
   it("stay out of the store by default and in production", async () => {
-    expect((await new MemoryStore().mapPoints()).filter((point) => point.kind === "user")).toHaveLength(0);
+    expect(await new MemoryStore().mapPoints()).toHaveLength(0);
     vi.stubEnv("MOKA_LOCAL_MEMBERS", "556");
     vi.stubEnv("NODE_ENV", "production");
-    expect((await new MemoryStore().mapPoints()).filter((point) => point.kind === "user")).toHaveLength(0);
+    expect(await new MemoryStore().mapPoints()).toHaveLength(0);
   });
 });

@@ -33,7 +33,7 @@ export function authConfigured(): boolean {
   return secret() !== null;
 }
 
-function sign(purpose: "login" | "session", payload: string): string | null {
+function sign(purpose: "login" | "session" | "remove", payload: string): string | null {
   const key = secret();
   return key ? createHmac("sha256", key).update(`${purpose}:${payload}`).digest("hex").slice(0, 40) : null;
 }
@@ -134,4 +134,25 @@ export function sameOrigin(request: Request): boolean {
   } catch {
     return false;
   }
+}
+
+// ---------------------------------------------------------------- remove link
+
+const REMOVE_TOKEN = new RegExp(`^(${UUID})\\.([0-9a-f]{40})$`);
+
+/**
+ * The token in an invite email's "remove me" link: the pin's id and an
+ * HMAC of it. It has no expiry, because the email can be read months
+ * later, and using it twice does no harm.
+ */
+export function removeToken(prospectId: string): string | null {
+  const signature = sign("remove", prospectId);
+  return signature ? `${prospectId}.${signature}` : null;
+}
+
+export function readRemoveToken(token: string): string | null {
+  const parts = REMOVE_TOKEN.exec(token);
+  if (!parts) return null;
+  const [, prospectId, signature] = parts;
+  return matches(signature, sign("remove", prospectId)) ? prospectId : null;
 }

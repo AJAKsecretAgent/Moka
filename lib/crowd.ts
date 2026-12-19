@@ -3,11 +3,12 @@
 // listing in the yc-oss directory (one-liner, industry, tags, location,
 // hiring flag).
 //
-// These are demo profiles and are saved as such (`is_demo = true`): they
-// show as "demo profile" on the map, are only ever offered to the browser
-// tester, never receive a text, and are not reported to any user counter.
-// They carry no person's name, no company name and no link, because nobody
-// at those companies signed up.
+// They are saved as demo profiles (`is_demo = true`) with a private
+// `prospects` row naming the company and its site (0004_prospects.sql). On
+// the map each one is a plain "founder" pin; a member can invite it, which
+// emails the company's own published address once. They are never texted,
+// never counted as members, and the profile itself carries no person's name,
+// company name or link. A company that removes itself never comes back.
 //
 // The chats run on a scratch in-memory store, so the public turns feed,
 // the match table and the rate limits of the real database stay untouched;
@@ -33,6 +34,7 @@ export type YcCompany = {
   isHiring?: boolean;
   status?: string;
   stage?: string;
+  website?: string;
 };
 
 export type Persona = {
