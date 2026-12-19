@@ -39,16 +39,6 @@ function ago(iso: string): string {
   return `${Math.round(seconds / 86_400)}d ago`;
 }
 
-/** Members the map cannot show, and why: "3 still setting up, 2 without a place yet". */
-function offMap(stats: MemberStats | null): string | null {
-  if (!stats) return null;
-  const parts = [
-    stats.settingUp ? `${stats.settingUp} still setting up` : null,
-    stats.noPlace ? `${stats.noPlace} without a place yet` : null,
-  ].filter(Boolean);
-  return parts.length ? parts.join(", ") : null;
-}
-
 function pagesOf(run: LuxorRun): number | null {
   const pages = (run.output as { pages?: unknown } | null)?.pages;
   if (Array.isArray(pages)) return pages.length;
@@ -74,7 +64,6 @@ export default async function Home() {
   const startups = points.filter((point) => point.kind === "startup").length;
   // Everyone who texted counts as a member, with or without a site or a place.
   const members = stats?.members ?? points.filter((point) => point.kind === "user").length;
-  const hidden = offMap(stats);
   const demos = points.filter((point) => point.kind === "demo").length;
 
   return (
@@ -144,7 +133,6 @@ export default async function Home() {
               </span>
             </div>
             <MapView points={points} />
-            {hidden && <p className="map-note">Not on the map: {hidden}. They&apos;re counted, and show up once they share a place.</p>}
             <div className="legend" aria-hidden>
               <span><i className="dot dot-user" />member</span>
               <span><i className="dot dot-demo" />demo profile</span>
