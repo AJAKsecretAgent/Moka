@@ -88,3 +88,23 @@ describe("purposeFit", () => {
     );
   });
 });
+
+describe("demoPool", () => {
+  it("has 567 unique made-up people, 27 in each of 21 cities, split evenly by kind", async () => {
+    const { CITIES, PER_CITY, POOL_SIZE, demoPool } = await import("./demoPool");
+    const pool = demoPool();
+    expect(pool).toHaveLength(POOL_SIZE);
+    expect(POOL_SIZE).toBe(567);
+    expect(new Set(pool.map((p) => p.id)).size).toBe(567);
+    expect(new Set(pool.map((p) => `${p.lat},${p.lng}`)).size).toBe(567);
+    for (const { city, lat, lng } of CITIES) {
+      const here = pool.filter((p) => p.city === city);
+      expect(here).toHaveLength(PER_CITY);
+      for (const p of here) expect(haversineKm({ lat, lng }, { lat: p.lat!, lng: p.lng! })).toBeLessThan(15);
+    }
+    const founders = pool.filter((p) => p.kind === "founder").length;
+    expect(Math.abs(founders - (567 - founders))).toBeLessThanOrEqual(1);
+    const fixtureIds = new Set(FIXTURES.map((f) => f.id));
+    expect(pool.some((p) => fixtureIds.has(p.id))).toBe(false);
+  });
+});

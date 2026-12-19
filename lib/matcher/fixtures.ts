@@ -9,7 +9,7 @@ import type { Person } from "./index";
 
 export type Fixture = Person & { name: string; city: string };
 
-function person(input: {
+export function person(input: {
   id: string;
   name: string;
   kind: Kind;

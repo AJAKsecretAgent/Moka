@@ -111,7 +111,7 @@ describe("local members", () => {
     const store = new MemoryStore();
     const points = await store.mapPoints();
     expect(points.filter((point) => point.kind === "user")).toHaveLength(556);
-    expect(points.filter((point) => point.kind === "demo")).toHaveLength(8);
+    expect(points.filter((point) => point.kind === "demo")).toHaveLength(575);
 
     const me = await store.createUser({ channel: "imessage", sender_key: "+14155550142", lat: 37.77, lng: -122.42, onboarding_step: "ready", opted_in_at: new Date().toISOString() });
     const nearby = await store.findCandidates(me, { demo: false, maxKm: 48, limit: 20 });

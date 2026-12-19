@@ -74,19 +74,26 @@ function location(user: User | null): LatLng | null {
 
 /**
  * The web tester matches only against demo profiles. If none sits within
- * 30 miles of the tester, move the whole demo set so its centre sits on the
- * tester (keeping their spread), so the tester can always finish the task.
+ * 30 miles of the tester, set them down around the tester, so the tester
+ * can always finish the task.
  */
 export function anchorDemos(me: User, demos: User[]): User[] {
   const origin = location(me);
   const placed = demos.filter((demo) => location(demo));
   if (!origin || placed.length === 0) return demos;
   if (placed.some((demo) => haversineKm(origin, location(demo)!) <= MAX_KM)) return demos;
-  const centre = {
-    lat: placed.reduce((sum, demo) => sum + demo.lat!, 0) / placed.length,
-    lng: placed.reduce((sum, demo) => sum + demo.lng!, 0) / placed.length,
-  };
-  return placed.map((demo) => ({ ...demo, lat: demo.lat! - centre.lat + origin.lat, lng: demo.lng! - centre.lng + origin.lng }));
+  // Nobody is in range, so set each one down on a spiral 2 to 12 km from the
+  // tester. The demo pool spans many cities, so shifting the group as a whole
+  // would still leave most of it out of range.
+  return placed.map((demo, index) => {
+    const km = 2 + 10 * Math.sqrt((index + 0.5) / placed.length);
+    const theta = index * 2.399963;
+    return {
+      ...demo,
+      lat: origin.lat + (km * Math.cos(theta)) / 111,
+      lng: origin.lng + (km * Math.sin(theta)) / (111 * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180))),
+    };
+  });
 }
 
 const empty = (user: User | null, extra: Partial<TurnResult> = {}): TurnResult => ({
@@ -285,7 +292,7 @@ async function findMatch(store: Store, me: User, purpose: Purpose | null, want: 
 async function proposeBest(store: Store, me: User, purpose: Purpose | null, want: Want): Promise<string | null> {
   const chosen: Purpose = purpose ?? me.purposes[0] ?? "coffee";
   const demo = me.channel === "web";
-  let candidates = await store.findCandidates(me, { demo, maxKm: MAX_KM, limit: 20 });
+  let candidates = await store.findCandidates(me, { demo, maxKm: MAX_KM, limit: demo ? 40 : 20 });
   if (demo) candidates = anchorDemos(me, candidates);
   if (want) {
     const filtered = candidates.filter(want);

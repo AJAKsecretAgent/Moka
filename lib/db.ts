@@ -5,6 +5,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { config, supabaseConfigured } from "./config";
+import { demoPool, poolSenderKey } from "./matcher/demoPool";
 import { FIXTURES } from "./matcher/fixtures";
 import { localMemberCount, localMembers } from "./localMembers";
 import { cosine, haversineKm } from "./matcher";
@@ -139,11 +140,15 @@ type MemoryState = {
 };
 
 function demoUsers(): User[] {
-  return FIXTURES.map((fixture) => ({
+  const keyed = [
+    ...FIXTURES.map((fixture) => ({ fixture, key: `demo:${fixture.name.toLowerCase()}` })),
+    ...demoPool().map((fixture, index) => ({ fixture, key: poolSenderKey(index) })),
+  ];
+  return keyed.map(({ fixture, key }) => ({
     id: fixture.id,
     channel: "imessage" as Channel,
-    sender_key: `demo:${fixture.name.toLowerCase()}`,
-    sender_hash: hashSender(`demo:${fixture.name.toLowerCase()}`),
+    sender_key: key,
+    sender_hash: hashSender(key),
     display_name: fixture.name,
     kind: fixture.kind,
     purposes: fixture.purposes,
@@ -270,7 +275,15 @@ export class MemoryStore implements Store {
         if (user.channel !== "imessage" || user.lat === null || user.lng === null || me.lat === null || me.lng === null) return false;
         return haversineKm({ lat: me.lat, lng: me.lng }, { lat: user.lat, lng: user.lng }) <= options.maxKm;
       })
-      .sort((a, b) => cosine(me.embedding, b.embedding) - cosine(me.embedding, a.embedding))
+      .sort((a, b) => {
+        // Demo profiles span many cities: nearest first, as in match_candidates.
+        if (options.demo && me.lat !== null && me.lng !== null && a.lat !== null && a.lng !== null && b.lat !== null && b.lng !== null) {
+          const origin = { lat: me.lat, lng: me.lng };
+          const gap = haversineKm(origin, { lat: a.lat, lng: a.lng }) - haversineKm(origin, { lat: b.lat, lng: b.lng });
+          if (gap !== 0) return gap;
+        }
+        return cosine(me.embedding, b.embedding) - cosine(me.embedding, a.embedding);
+      })
       .slice(0, options.limit)
       .map(clone);
   }
@@ -573,7 +586,9 @@ export class SupabaseStore implements Store {
         .not("opted_in_at", "is", null)
         .not("lat", "is", null)
         .neq("channel", "web")
-        .limit(500),
+        // Real people first, so the demo pool can never push them past the row limit.
+        .order("is_demo", { ascending: true })
+        .limit(1000),
       "mapPoints users",
     ) as Row[];
     const startups = check(
