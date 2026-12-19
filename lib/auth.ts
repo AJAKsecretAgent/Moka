@@ -84,7 +84,7 @@ export async function redeemLoginToken(store: Store, token: string, now = new Da
 export function loginUrl(userId: string, now = new Date()): string | null {
   const token = loginToken(userId, now);
   if (!token) return null;
-  // An absolute URL even locally, so the public /api/turns feed always redacts it to its host.
+  // An absolute URL even locally.
   const base = config.appUrl ?? `http://localhost:${process.env.PORT ?? 3000}`;
   return `${base}/login/${token}`;
 }
