@@ -51,7 +51,7 @@ describe("browser tester flow", () => {
 
     const vibe = await webTurn("1b 2a 3a 4b 5b");
     expect(vibe.replies).toEqual([T.vibeDone("night-owl Craftsperson")]);
-    expect(vibe.replies[0]).toMatch(/^You're a night-owl Craftsperson\. Last bit: send me your startup's site/);
+    expect(vibe.replies[0]).toMatch(/^You're a night-owl Craftsperson\. Last bit: which neighborhood or city are you in\?/);
     expect(vibe.user?.onboarding_step).toBe("asked_pitch");
     expect(vibe.user?.personality?.answers).toEqual({ depth: "b", decide: "a", energy: "a", hours: "b", role: "b" });
     expect(vibe.user?.personality?.summary).toBe("jumps across ideas, decides with data, prefers 1:1s, a night owl, hands-on builder");

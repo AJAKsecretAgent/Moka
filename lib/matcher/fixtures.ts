@@ -52,9 +52,9 @@ function person(input: {
 export function profileWords(
   kind: string | null,
   pitch: string | null,
-  enriched: { industry?: string | null; stack?: string[]; skills?: string[] } | null,
+  enriched: { role?: string | null; industry?: string | null; stack?: string[]; skills?: string[] } | null,
 ): string {
-  return [kind, pitch, enriched?.industry, ...(enriched?.stack ?? []), ...(enriched?.skills ?? [])]
+  return [kind ?? enriched?.role, pitch, enriched?.industry, ...(enriched?.stack ?? []), ...(enriched?.skills ?? [])]
     .filter(Boolean)
     .join(" ");
 }

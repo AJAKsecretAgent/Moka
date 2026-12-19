@@ -15,34 +15,34 @@ function article(word: string): string {
   return /^[aeiou]/i.test(word) ? "an" : "a";
 }
 
-function kindNoun(kind: Kind | null | undefined): string {
-  return kind === "engineer" ? "an engineer" : "a founder";
-}
-
 function gotIt(kind: Kind | null, pitch: string): string {
-  return kind === "engineer" ? `Got it, you work on ${pitchPhrase(pitch)}.` : `Got it, you're building ${pitchPhrase(pitch)}.`;
+  return kind === "founder" ? `Got it, you're building ${pitchPhrase(pitch)}.` : `Got it, you work on ${pitchPhrase(pitch)}.`;
 }
 
 export const T = {
   welcome:
-    "Hey, I'm Moka. I set up coffee chats between founders and engineers near you, no resumes. Stay with me to the end (about 2 minutes) and you're in the Moka Builder Database.\n\nFirst: are you a founder or an engineer, and what are you after: coffee, a cofounder, or hiring?",
-  askKindAgain: "Quick one first: are you a founder or an engineer? And is it coffee, a cofounder, or hiring?",
-  askSite: "Nice. Send me your startup's site (or GitHub/LinkedIn) and the neighborhood or city you're in.",
+    "Hey, I'm Moka. I set up coffee chats between people who build things near you, no resumes. Stay with me to the end (about 2 minutes) and you're in the Moka Builder Database.\n\nFirst: what do you do (founder, engineer, designer, anything goes), and what are you after: coffee, a cofounder, or hiring?",
+  askKindAgain: "Quick one first: what do you do? Founder, engineer, designer, anything goes. And is it coffee, a cofounder, or hiring?",
+  askSite: "Nice. Which neighborhood or city are you in? Add a site, GitHub or LinkedIn if you have one.",
   /** One message: the whole vibe check. */
   vibeCheck: vibeCheckMessage("Nice."),
   vibeRetry: VIBE_RETRY,
   /** "vibe check" from someone already onboarded. */
   vibeCheckAgain: vibeCheckMessage("Sure."),
+  login: (url: string) => `Tap to sign in to Moka on the web. It works once and expires in 15 minutes: ${url}`,
+  loginOff: "Signing in on the web isn't switched on yet. Everything still works right here by text.",
   card: (url: string) => `Here's your Moka card, share it if you like: ${url}`,
   vibeSaved: (archetype: string | null) =>
     archetype ? `You're ${article(archetype)} ${archetype}. Saved, I'll use it for your next intro.` : "No problem, nothing changed.",
   /** After the vibe check, folded into the site question so it costs no extra message. */
   vibeDone: (archetype: string | null) =>
     archetype
-      ? `You're ${article(archetype)} ${archetype}. Last bit: send me your startup's site (or GitHub/LinkedIn) and the neighborhood or city you're in.`
-      : "Got it. Last bit: send me your startup's site (or GitHub/LinkedIn) and the neighborhood or city you're in.",
-  askPlace: "Got it. Which neighborhood or city are you in?",
-  placeNotFound: (place: string) => `I couldn't find "${place.slice(0, 40)}" on a map. Try a city name, like Palo Alto.`,
+      ? `You're ${article(archetype)} ${archetype}. Last bit: which neighborhood or city are you in? Add a site, GitHub or LinkedIn if you have one, it's optional.`
+      : "Got it. Last bit: which neighborhood or city are you in? Add a site, GitHub or LinkedIn if you have one, it's optional.",
+  askPlace: "Got it. Which neighborhood or city are you in? (Or text 'skip' and tell me later.)",
+  placeNotFound: (place: string) => `I couldn't find "${place.slice(0, 40)}" on a map. Try a city name, like Palo Alto, or text 'skip'.`,
+  /** Asked for an intro before giving a place. */
+  needPlace: "I need to know where you are first. Which neighborhood or city are you in?",
   reading: "Reading your site now, give me a minute.",
   stillReading: "Still reading your site, almost there.",
   askOneLiner: "Give me one line on what you're building or working on. No resume, just the thing.",
@@ -54,15 +54,20 @@ export const T = {
   readyNoMatch: (kind: Kind | null, pitch: string) =>
     `${gotIt(kind, pitch)} You're in. Nobody near you yet, so you're first in line: when someone good joins nearby, I'll text you.`,
 
-  propose: (name: string | null, kind: Kind | null, rationale: string) =>
+  /** In without a place: on the list, and matched as soon as they say where they are. */
+  readyNoPlace: (kind: Kind | null, pitch: string) =>
+    `${gotIt(kind, pitch)} You're in. Text me 'my city is ...' whenever you like and I'll start finding people near you.`,
+
+  /** `who` is "a designer", "an engineer", "someone" (roleNoun in lib/roles.ts). */
+  propose: (name: string | null, who: string, rationale: string) =>
     name
       ? `${name} is ${rationale}. Want an intro? (yes/no)`
-      : `Found ${kindNoun(kind)} near you who is ${rationale}. Want an intro? (yes/no)`,
+      : `Found ${who} near you who is ${rationale}. Want an intro? (yes/no)`,
   /** The mirror message to the other person once A said yes. */
-  mirror: (name: string | null, kind: Kind | null, rationale: string) =>
+  mirror: (name: string | null, who: string, rationale: string) =>
     name
       ? `${name} is ${rationale}, and would like to grab coffee with you. Want an intro? (yes/no)`
-      : `There's ${kindNoun(kind)} near you who is ${rationale}, and would like to grab coffee. Want an intro? (yes/no)`,
+      : `There's ${who} near you who is ${rationale}, and would like to grab coffee. Want an intro? (yes/no)`,
   askedThem: "Asked them. If they're in, I'll open a group chat with you both.",
   demoSaidYes: "They're in. Opening a group chat with you both now.",
   bothYes: "They're in too. Opening a group chat with you both now.",
@@ -94,9 +99,9 @@ export const T = {
 
   invite: (line: string | null) =>
     line
-      ? `Forward this: "Text ${line} START to meet founders and engineers near you, no resumes."`
-      : "Forward this: \"Text Moka START to meet founders and engineers near you, no resumes.\"",
+      ? `Forward this: "Text ${line} START to meet founders, engineers and designers near you, no resumes."`
+      : "Forward this: \"Text Moka START to meet founders, engineers and designers near you, no resumes.\"",
   updated: "Updated.",
-  help: "I find you one founder or engineer nearby worth a coffee, then open a group chat with you both. Text 'coffee with a founder this week' to start, 'vibe check' to redo your personality test, or 'my card' for your profile card.",
+  help: "I find you one person nearby worth a coffee (founders, engineers, designers, anyone building), then open a group chat with you both. Text 'coffee with a founder this week' to start, 'vibe check' to redo your personality test, 'my card' for your profile card, or 'login' to sign in on the web.",
   smalltalk: "Ha. When you want an intro, text 'coffee with a founder this week'.",
 };

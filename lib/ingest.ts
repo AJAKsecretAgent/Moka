@@ -110,7 +110,8 @@ export async function processEnrich(store: Store, payload: EnrichPayload): Promi
     });
     if (user && user.onboarding_step === "enriching") {
       const ready = await markReady(store, user, {
-        enriched,
+        // the role was given by text, not read off the site
+        enriched: user.enriched?.role ? { ...enriched, role: user.enriched.role } : enriched,
         pitch: enriched.one_liner,
         display_name: user.display_name ?? (user.kind === "founder" ? enriched.founders?.[0] ?? null : null),
       });

@@ -1,6 +1,8 @@
 import Image from "next/image";
+import Link from "next/link";
 import { config } from "@/lib/config";
-import { getStore, type MapPoint } from "@/lib/db";
+import { getStore, type MapPoint, type MemberStats } from "@/lib/db";
+import { currentUserId } from "@/lib/session";
 import type { LuxorRun } from "@/lib/types";
 import { AutoRefresh } from "./components/AutoRefresh";
 import { MapView } from "./components/MapView";
@@ -10,14 +12,22 @@ export const dynamic = "force-dynamic";
 
 const DEFAULT_REPO = "https://github.com/AJAKsecretAgent/Moka";
 
-async function loadData(): Promise<{ runs: LuxorRun[]; points: MapPoint[]; error: boolean }> {
+async function loadData(): Promise<{ runs: LuxorRun[]; points: MapPoint[]; stats: MemberStats | null; error: boolean }> {
   try {
     const store = getStore();
-    const [runs, points] = await Promise.all([store.recentRuns(8), store.mapPoints()]);
-    return { runs, points, error: false };
+    const [runs, points, stats] = await Promise.all([
+      store.recentRuns(8),
+      store.mapPoints(),
+      // The map still loads if the count fails.
+      store.memberStats().catch((error) => {
+        console.error("[page] member count failed:", error instanceof Error ? error.message : error);
+        return null;
+      }),
+    ]);
+    return { runs, points, stats, error: false };
   } catch (error) {
     console.error("[page] data load failed:", error instanceof Error ? error.message : error);
-    return { runs: [], points: [], error: true };
+    return { runs: [], points: [], stats: null, error: true };
   }
 }
 
@@ -27,6 +37,16 @@ function ago(iso: string): string {
   if (seconds < 3600) return `${Math.round(seconds / 60)}m ago`;
   if (seconds < 86_400) return `${Math.round(seconds / 3600)}h ago`;
   return `${Math.round(seconds / 86_400)}d ago`;
+}
+
+/** Members the map cannot show, and why: "3 still setting up, 2 without a place yet". */
+function offMap(stats: MemberStats | null): string | null {
+  if (!stats) return null;
+  const parts = [
+    stats.settingUp ? `${stats.settingUp} still setting up` : null,
+    stats.noPlace ? `${stats.noPlace} without a place yet` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : null;
 }
 
 function pagesOf(run: LuxorRun): number | null {
@@ -47,17 +67,23 @@ function runTarget(run: LuxorRun): string {
 }
 
 export default async function Home() {
-  const { runs, points, error } = await loadData();
+  const [{ runs, points, stats, error }, signedIn] = await Promise.all([loadData(), currentUserId()]);
   const number = config.linqFromNumber;
   const repo = config.repoUrl ?? DEFAULT_REPO;
   const shelled = config.shelledShareUrl;
   const startups = points.filter((point) => point.kind === "startup").length;
-  const members = points.filter((point) => point.kind === "user").length;
+  // Everyone who texted counts as a member, with or without a site or a place.
+  const members = stats?.members ?? points.filter((point) => point.kind === "user").length;
+  const hidden = offMap(stats);
   const demos = points.filter((point) => point.kind === "demo").length;
 
   return (
     <main className="page">
       <AutoRefresh seconds={10} />
+
+      <nav className="topnav" aria-label="Account">
+        {signedIn ? <Link href="/me">Your profile</Link> : <Link href="/login">Sign in</Link>}
+      </nav>
 
       <header className="hero">
         <Image src="/logo.png" alt="" width={84} height={84} priority className="hero-logo" />
@@ -67,8 +93,8 @@ export default async function Home() {
             LinkedIn without <em>the larp.</em>
           </h1>
           <p className="lede">
-            Text one number. Moka reads your site, finds one founder or engineer nearby worth a coffee, and opens a group chat
-            with you both, with a poll for where to meet. No profile, no app, no resumes.
+            Text one number. Moka finds one person nearby worth a coffee (founder, engineer, designer, anyone building) and
+            opens a group chat with you both, with a poll for where to meet. No profile, no app, no resumes, no website needed.
           </p>
           <div className="cta-row">
             {number ? (
@@ -80,17 +106,20 @@ export default async function Home() {
                 iMessage line not live yet
               </span>
             )}
-            <span className="cta-note">{number ? "Opens Messages with START filled in." : "Use the browser tester below meanwhile."}</span>
+            <a className="cta cta-alt" href="#try">
+              Try it in your browser
+            </a>
+            <span className="cta-note">{number ? "Text START opens Messages. No phone handy? Try it right here." : "No phone needed."}</span>
           </div>
         </div>
       </header>
 
       <ol className="steps" aria-label="How it works">
         <li>
-          <span>01</span>Say if you&apos;re a founder or an engineer, and what you&apos;re after.
+          <span>01</span>Say what you do (founder, engineer, designer, anything) and what you&apos;re after.
         </li>
         <li>
-          <span>02</span>Send your site and neighborhood. A Luxor sandbox reads it.
+          <span>02</span>Send your neighborhood. Got a site? Add it and a Luxor sandbox reads it. No site is fine.
         </li>
         <li>
           <span>03</span>Ask for “coffee with a founder this week”. Get one person, one reason.
@@ -101,7 +130,7 @@ export default async function Home() {
       </ol>
 
       <section className="grid">
-        <div className="col">
+        <div className="col" id="try">
           <h2>Try it here</h2>
           <Tester />
         </div>
@@ -115,6 +144,7 @@ export default async function Home() {
               </span>
             </div>
             <MapView points={points} />
+            {hidden && <p className="map-note">Not on the map: {hidden}. They&apos;re counted, and show up once they share a place.</p>}
             <div className="legend" aria-hidden>
               <span><i className="dot dot-user" />member</span>
               <span><i className="dot dot-demo" />demo profile</span>

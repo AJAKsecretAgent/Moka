@@ -10,6 +10,7 @@ import type { User } from "../types";
 import type { UserPatch } from "../db";
 import { extractName, parseKindAndPurposes, parseSiteAndPlace } from "./intents";
 import { T } from "./templates";
+import { withRole } from "../roles";
 import { buildPersonality, isSkip, parseVibe, skippedPersonality } from "../personality";
 import { readyMessage, type Action } from "./index"; // circular, but only called at run time
 
@@ -45,11 +46,12 @@ export async function onboard(
   switch (user.onboarding_step) {
     case "new": {
       // If the first text already answers question 1, skip straight to question 2.
-      const parsed = await parseKindAndPurposes(text);
-      if (parsed.kind && !/^\s*start\s*$/i.test(text)) {
+      const parsed = await parseKindAndPurposes(text, false);
+      if ((parsed.kind || parsed.role) && !/^\s*start\s*$/i.test(text)) {
         const next = await store.updateUser(user.id, {
           ...named,
           kind: parsed.kind,
+          enriched: withRole(user.enriched, parsed.role),
           purposes: parsed.purposes.length ? parsed.purposes : ["coffee"],
           onboarding_step: "asked_vibe",
         });
@@ -61,13 +63,15 @@ export async function onboard(
 
     case "asked_kind": {
       const parsed = await parseKindAndPurposes(text);
-      if (!parsed.kind) {
+      // Only a message that says nothing at all ("hi") is asked again; any role is taken.
+      if (!parsed.kind && !parsed.role) {
         if (Object.keys(named).length) await store.updateUser(user.id, named);
         return { user, replies: [T.askKindAgain], actions: [] };
       }
       const next = await store.updateUser(user.id, {
         display_name: user.display_name ?? parsed.name ?? null,
         kind: parsed.kind,
+        enriched: withRole(user.enriched, parsed.role),
         purposes: parsed.purposes.length ? parsed.purposes : ["coffee"],
         onboarding_step: "asked_vibe",
       });
@@ -109,10 +113,13 @@ export async function onboard(
     }
 
     case "asked_pitch": {
-      const { url, place } = await parseSiteAndPlace(text);
+      // A site is optional and so is the place: "skip" carries on without one, and
+      // the person is still in (they are asked again when they want an intro).
+      const skipped = isSkip(text);
+      const { url, place } = skipped ? { url: null, place: null } : await parseSiteAndPlace(text);
       const patch: UserPatch = { ...named };
       if (url) patch.url = url;
-      if (!place && user.lat === null) {
+      if (!place && user.lat === null && !skipped) {
         const next = await store.updateUser(user.id, patch);
         return { user: next, replies: [T.askPlace], actions: [] };
       }
@@ -130,10 +137,15 @@ export async function onboard(
         }
         Object.assign(patch, { lat: geo.lat, lng: geo.lng, city: geo.city ?? place });
       }
-      const siteUrl = url ?? user.url;
+      // Someone who already has a pitch came back only to give a place.
+      const siteUrl = url ?? (user.pitch ? null : user.url);
       if (siteUrl && (await enrichGate())) {
         const next = await store.updateUser(user.id, { ...patch, onboarding_step: "enriching" });
         return { user: next, replies: [T.reading], actions: [{ type: "start_enrich", userId: user.id }] };
+      }
+      if (user.pitch) {
+        const next = await markReady(store, user, patch);
+        return { user: next, replies: [await readyMessage(store, next, user.pitch)], actions: [] };
       }
       const next = await store.updateUser(user.id, { ...patch, onboarding_step: "asked_oneliner" });
       return { user: next, replies: [T.askOneLiner], actions: [] };

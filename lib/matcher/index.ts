@@ -5,6 +5,7 @@
 
 import { chatJSON } from "../llm";
 import { clickPoints, compatibility, type Personality } from "../personality";
+import { roleNoun } from "../roles";
 import type { Enriched, Kind, Purpose } from "../types";
 
 export type Person = {
@@ -75,7 +76,11 @@ function technicalSide(person: Person): boolean | null {
   const skills = lower(person.enriched?.skills);
   const technical = skills.filter((skill) => TECHNICAL.test(skill)).length;
   const nonTechnical = skills.filter((skill) => NON_TECHNICAL.test(skill)).length;
-  if (technical === 0 && nonTechnical === 0) return person.kind === "engineer" ? true : null;
+  if (technical === 0 && nonTechnical === 0) {
+    if (person.kind === "engineer") return true;
+    const role = person.enriched?.role ?? "";
+    return TECHNICAL.test(role) ? true : NON_TECHNICAL.test(role) ? false : null;
+  }
   return technical >= nonTechnical;
 }
 
@@ -89,7 +94,9 @@ function stackOverlap(founder: Person, engineer: Person): number {
 
 export function purposeFit(me: Person, them: Person, purpose: Purpose): number {
   if (purpose === "cofounder") {
-    if (me.kind !== "founder" || them.kind !== "founder") return 0;
+    // Founders, and people with another role (a designer can be a cofounder too).
+    const open = (person: Person) => person.kind === "founder" || (person.kind === null && Boolean(person.enriched?.role));
+    if (!open(me) || !open(them)) return 0;
     const mine = technicalSide(me);
     const theirs = technicalSide(them);
     if (mine === null || theirs === null) return 0.5;
@@ -97,7 +104,8 @@ export function purposeFit(me: Person, them: Person, purpose: Purpose): number {
   }
   if (purpose === "hiring") {
     const founder = me.kind === "founder" ? me : them.kind === "founder" ? them : null;
-    const engineer = me.kind === "engineer" ? me : them.kind === "engineer" ? them : null;
+    // The hire is whoever is not the founder: an engineer, a designer, anyone.
+    const engineer = founder === me ? (them.kind !== "founder" ? them : null) : founder === them ? (me.kind !== "founder" ? me : null) : null;
     if (!founder || !engineer || founder === engineer) return 0;
     if (founder.enriched?.hiring !== true) return 0.2;
     return 0.6 + 0.4 * stackOverlap(founder, engineer);
@@ -152,14 +160,14 @@ export function pitchPhrase(pitch: string | null): string {
 function fallbackRationale(person: Person, km: number): string {
   const phrase = pitchPhrase(person.pitch);
   const distance = km < 1 ? "under a km from you" : `about ${Math.round(km)} km from you`;
-  const lead =
-    person.kind === "engineer"
-      ? phrase
-        ? `an engineer working on ${phrase}`
-        : "an engineer"
-      : phrase
-        ? `building ${phrase}`
-        : "a founder";
+  const founderLike = person.kind === "founder" || (person.kind === null && !person.enriched?.role);
+  const lead = founderLike
+    ? phrase
+      ? `building ${phrase}`
+      : "a founder"
+    : phrase
+      ? `${roleNoun(person)} working on ${phrase}`
+      : roleNoun(person);
   const hiring = person.kind === "founder" && person.enriched?.hiring === true ? ", and hiring" : "";
   // Keep room for the distance: 5 words at most.
   return `${clampWords(lead + hiring, MAX_RATIONALE_WORDS - 5)}, ${distance}`;
@@ -178,7 +186,7 @@ function fallbackOpener(me: Person, them: Person, purpose: Purpose): string {
 
 function describe(person: Person, km?: number): Record<string, unknown> {
   return {
-    kind: person.kind,
+    kind: person.kind ?? person.enriched?.role ?? null,
     pitch: person.pitch,
     industry: person.enriched?.industry ?? null,
     hiring: person.enriched?.hiring ?? null,
@@ -188,7 +196,7 @@ function describe(person: Person, km?: number): Record<string, unknown> {
   };
 }
 
-const WRITER_SYSTEM = `You write short intros for Moka, which sets up coffee chats between founders and engineers.
+const WRITER_SYSTEM = `You write short intros for Moka, which sets up coffee chats between founders, engineers, designers and other people who build things.
 Return JSON: {"matches":[{"id":string,"rationaleForMe":string,"rationaleForThem":string,"opener":string}]}, one entry per candidate id.
 rationaleForMe describes the candidate to "me". rationaleForThem describes "me" to the candidate.
 Each rationale is ONE sentence fragment under 20 words that completes "<first name> is ...". Start it lowercase with a verb ending in -ing or with "an engineer ...". Never start with a pronoun ("they're", "she is"). Write about that person in the third person and address the reader as "you"; never write "I", "me" or "my". Say what they build or work on and one reason the two fit.

@@ -6,6 +6,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { config, supabaseConfigured } from "./config";
 import { FIXTURES } from "./matcher/fixtures";
+import { localMemberCount, localMembers } from "./localMembers";
 import { cosine, haversineKm } from "./matcher";
 import type { Channel, LuxorRun, MatchRow, MatchStatus, Spot, Startup, Turn, User } from "./types";
 
@@ -21,6 +22,26 @@ export type RunPatch = Partial<Omit<LuxorRun, "id" | "kind" | "started_at">>;
 export type Geo = { lat: number; lng: number; city: string | null };
 export type MapPoint = { lat: number; lng: number; label: string; kind: "user" | "demo" | "startup"; hiring?: boolean | null };
 
+/**
+ * Everyone who texted Moka, whatever their profile still lacks. `members`
+ * counts all of them; the other numbers say why some are not on the map.
+ * Demo profiles and browser-tester sessions are counted apart.
+ */
+export type MemberStats = {
+  /** Real people who texted the line and got past the welcome. */
+  members: number;
+  /** Of those, still part-way through onboarding. */
+  settingUp: number;
+  /** Of those, finished but without a place yet. */
+  noPlace: number;
+  /** Of those, finished without a site (a site is optional). */
+  noSite: number;
+  /** Of those, finished and on the map. */
+  onMap: number;
+  /** Browser-tester sessions that got past the welcome. */
+  browser: number;
+};
+
 export interface Store {
   readonly kind: "supabase" | "memory";
 
@@ -33,6 +54,7 @@ export interface Store {
   /** Names of every user, for redaction. */
   knownNames(): Promise<string[]>;
   mapPoints(): Promise<MapPoint[]>;
+  memberStats(): Promise<MemberStats>;
 
   createMatch(input: NewMatch): Promise<MatchRow>;
   getMatch(id: string): Promise<MatchRow | null>;
@@ -142,12 +164,42 @@ function demoUsers(): User[] {
   }));
 }
 
+/**
+ * Made-up ordinary members for local testing, with the chats that signed
+ * them up (lib/localMembers.ts). Empty unless MOKA_LOCAL_MEMBERS is set on a dev server.
+ */
+function localData(): { users: User[]; turns: Turn[] } {
+  const users: User[] = [];
+  const lines: Array<Omit<Turn, "id">> = [];
+  for (const { chat, ready_at, ...member } of localMembers(localMemberCount())) {
+    const id = randomUUID();
+    users.push({
+      ...member,
+      id,
+      channel: "imessage",
+      sender_hash: hashSender(member.sender_key),
+      url: null,
+      onboarding_step: "ready",
+      opted_in_at: ready_at,
+      linq_chat_id: null,
+      is_demo: false,
+    });
+    for (const line of chat) {
+      lines.push({ user_id: id, channel: "imessage", direction: line.direction, body: line.body, linq_chat_id: null, linq_message_id: null, created_at: line.at });
+    }
+  }
+  // Turn ids follow the clock, as they would have had the chats happened live.
+  lines.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return { users, turns: lines.map((line, index) => ({ ...line, id: index + 1 })) };
+}
+
 function freshMemoryState(): MemoryState {
+  const local = localData();
   return {
-    users: new Map(demoUsers().map((user) => [user.id, user])),
+    users: new Map([...demoUsers(), ...local.users].map((user) => [user.id, user])),
     matches: new Map(),
-    turns: [],
-    turnSeq: 0,
+    turns: local.turns,
+    turnSeq: local.turns.length,
     runs: new Map(),
     spots: new Map(),
     budget: new Map(),
@@ -225,11 +277,35 @@ export class MemoryStore implements Store {
   async knownNames() {
     return [...this.state.users.values()].map((user) => user.display_name).filter((name): name is string => Boolean(name));
   }
+  async memberStats() {
+    const stats: MemberStats = { members: 0, settingUp: 0, noPlace: 0, noSite: 0, onMap: 0, browser: 0 };
+    for (const user of this.state.users.values()) {
+      if (user.is_demo || user.onboarding_step === "new") continue;
+      if (user.channel === "web") {
+        stats.browser++;
+        continue;
+      }
+      stats.members++;
+      if (!user.opted_in_at) {
+        stats.settingUp++;
+        continue;
+      }
+      if (!user.url) stats.noSite++;
+      if (user.lat === null || user.lng === null) stats.noPlace++;
+      else stats.onMap++;
+    }
+    return stats;
+  }
   async mapPoints() {
     const points: MapPoint[] = [];
     for (const user of this.state.users.values()) {
       if (user.lat === null || user.lng === null || !user.opted_in_at || user.channel === "web") continue;
-      points.push({ lat: coarse(user.lat), lng: coarse(user.lng), kind: user.is_demo ? "demo" : "user", label: user.kind ?? "member" });
+      points.push({
+        lat: coarse(user.lat),
+        lng: coarse(user.lng),
+        kind: user.is_demo ? "demo" : "user",
+        label: user.kind ?? user.enriched?.role ?? "member",
+      });
     }
     for (const startup of this.state.startups.values()) {
       if (startup.lat === null || startup.lng === null) continue;
@@ -472,11 +548,28 @@ export class SupabaseStore implements Store {
     );
     return ((data as Row[]) ?? []).map((row) => String(row.display_name));
   }
+  async memberStats() {
+    // One count per line; `head` asks Postgres for the number only, no rows.
+    const count = async (what: string, filter: (query: any) => any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+      const base = this.db.from("users").select("id", { count: "exact", head: true }).eq("is_demo", false).neq("onboarding_step", "new");
+      const result = await filter(base);
+      if (result.error) throw new Error(`[db] memberStats ${what}: ${result.error.message}`);
+      return Number(result.count ?? 0);
+    };
+    const [members, settingUp, noPlace, noSite, browser] = await Promise.all([
+      count("members", (q) => q.eq("channel", "imessage")),
+      count("settingUp", (q) => q.eq("channel", "imessage").is("opted_in_at", null)),
+      count("noPlace", (q) => q.eq("channel", "imessage").not("opted_in_at", "is", null).is("lat", null)),
+      count("noSite", (q) => q.eq("channel", "imessage").not("opted_in_at", "is", null).is("url", null)),
+      count("browser", (q) => q.eq("channel", "web")),
+    ]);
+    return { members, settingUp, noPlace, noSite, onMap: members - settingUp - noPlace, browser };
+  }
   async mapPoints() {
     const users = check(
       await this.db
         .from("users")
-        .select("lat,lng,kind,is_demo,channel")
+        .select("lat,lng,kind,enriched,is_demo,channel")
         .not("opted_in_at", "is", null)
         .not("lat", "is", null)
         .neq("channel", "web")
@@ -492,7 +585,7 @@ export class SupabaseStore implements Store {
         lat: coarse(Number(row.lat)),
         lng: coarse(Number(row.lng)),
         kind: (row.is_demo ? "demo" : "user") as MapPoint["kind"],
-        label: String(row.kind ?? "member"),
+        label: String(row.kind ?? (row.enriched as { role?: string | null } | null)?.role ?? "member"),
       })),
       ...startups.map((row) => ({
         lat: coarse(Number(row.lat)),

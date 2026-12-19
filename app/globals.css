@@ -858,3 +858,162 @@ h2 {
   color: var(--orange);
   font-weight: 600;
 }
+
+/* ---------- sign-in (/login) and the signed-in page (/me) */
+.topnav {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 18px;
+}
+
+.topnav a {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--cream-dim);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.topnav a:hover {
+  color: var(--orange);
+  border-color: rgba(255, 106, 19, 0.4);
+}
+
+.account-page .eyebrow {
+  margin-top: 28px;
+}
+
+.account-home {
+  display: inline-block;
+}
+
+.account-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-who {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.account-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.9rem, 6vw, 2.5rem);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.account-lede {
+  margin: 14px 0 0;
+  color: var(--cream-dim);
+  text-wrap: pretty;
+}
+
+.account-lede strong,
+.account-steps strong {
+  color: var(--cream);
+}
+
+.account-steps {
+  display: grid;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding-left: 1.3em;
+  color: var(--cream-dim);
+}
+
+.account-steps li::marker {
+  color: var(--orange);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.account-foot {
+  margin-top: 28px;
+}
+
+.account-foot a,
+.account-link {
+  color: var(--orange);
+  font-size: 0.92rem;
+}
+
+.account-panel {
+  margin-top: 22px;
+}
+
+.account-panel .vibe-facts {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.account-panel .vibe-hint {
+  margin-top: 18px;
+}
+
+.account-panel .cta {
+  margin-top: 18px;
+}
+
+.account-intros {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-intros .status {
+  display: table;
+  margin-bottom: 6px;
+}
+
+/* ---------- "Try it in your browser" and the members the map cannot show */
+html {
+  scroll-behavior: smooth;
+}
+
+#try {
+  scroll-margin-top: 20px;
+}
+
+.cta-alt {
+  background: transparent;
+  color: var(--orange);
+  border: 1px solid var(--orange);
+}
+
+.cta-alt:hover {
+  background: rgba(255, 125, 51, 0.12);
+}
+
+.map-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.account-gaps {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}

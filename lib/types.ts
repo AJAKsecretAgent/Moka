@@ -15,6 +15,8 @@ export type OnboardingStep =
 
 /** What the ingest route extracts from the pages the Luxor sandbox read. */
 export type Enriched = {
+  /** Their own word for what they do when they are neither founder nor engineer (lib/roles.ts). */
+  role?: string | null;
   one_liner?: string | null;
   industry?: string | null;
   stage?: string | null;

@@ -22,21 +22,21 @@ type BrainResponse = {
 
 const SUGGESTIONS: Record<string, string[]> = {
   new: ["START"],
-  asked_kind: ["I'm an engineer looking to get hired", "Founder, looking for a cofounder"],
+  asked_kind: ["I'm an engineer looking to get hired", "Founder, looking for a cofounder", "Designer, here for coffee"],
   asked_vibe: ["abbab", "baaab", "skip"],
   asked_vibe_again: ["abbab", "skip"],
-  asked_pitch: ["example.com, Palo Alto", "no site yet, Mission, San Francisco"],
+  asked_pitch: ["Mission, San Francisco", "example.com, Palo Alto", "skip"],
   asked_oneliner: ["rust and infra, mostly gpu schedulers"],
-  ready: ["yes", "coffee with a founder near me this week", "my card", "vibe check"],
+  ready: ["yes", "coffee with a founder near me this week", "my card", "vibe check", "login"],
 };
 
-/** Moka's own links (the personality card) are clickable; nothing else is. */
+/** Moka's own links (the personality card, the sign-in link) are clickable; nothing else is. */
 function withLinks(text: string): ReactNode {
-  const parts = text.split(/(https?:\/\/\S+\/card\/[\w.-]+)/);
+  const parts = text.split(/(https?:\/\/\S+\/(?:card|login)\/[\w.-]+)/);
   return parts.map((part, i) =>
     i % 2 === 1 ? (
       <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="bubble-link">
-        your card
+        {part.includes("/login/") ? "sign in" : "your card"}
       </a>
     ) : (
       part

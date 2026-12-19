@@ -14,6 +14,8 @@ import { classify, normalize, type Intent } from "./intents";
 import { cleanPitch, markReady, onboard } from "./onboarding";
 import { firstName, T } from "./templates";
 import { cardUrl } from "../card";
+import { LOGIN_WORDS, loginUrl } from "../auth";
+import { parseRole, roleNoun, roleOf, withRole } from "../roles";
 
 export type Action =
   | { type: "start_enrich"; userId: string }
@@ -160,6 +162,14 @@ export async function handleTurn(store: Store, input: TurnInput, options: TurnOp
     return { ...base, user, replies: [T.welcome], actions: [] };
   }
 
+  // "login": a one-time sign-in link for the site (lib/auth.ts). Texting from
+  // the phone is the proof of who they are. Never the first message of a chat
+  // (Linq refuses a URL there), so a brand-new number gets the welcome instead.
+  if (LOGIN_WORDS.test(text) && user.onboarding_step !== "new") {
+    const url = loginUrl(user.id, now);
+    return { ...base, user, replies: [url ? T.login(url) : T.loginOff], actions: [] };
+  }
+
   if (user.onboarding_step === "enriching") {
     return { ...base, ...(await whileEnriching(store, user, now)) };
   }
@@ -213,7 +223,7 @@ function awaiting(matches: MatchRow[], userId: string): MatchRow | null {
 async function respond(store: Store, user: User, intent: Intent, text: string): Promise<Outcome> {
   switch (intent.intent) {
     case "find_match":
-      return findMatch(store, user, intent.purpose, intent.wantKind);
+      return findMatch(store, user, intent.purpose, wanted(intent.wantKind, intent.wantRole ?? null));
     case "answer_yes":
       return answer(store, user, true);
     case "answer_no":
@@ -235,7 +245,20 @@ async function respond(store: Store, user: User, intent: Intent, text: string): 
   }
 }
 
-async function findMatch(store: Store, me: User, purpose: Purpose | null, wantKind: User["kind"]): Promise<Outcome> {
+type Want = ((candidate: User) => boolean) | null;
+
+/** "a founder", "a designer": who the person asked to meet, as a filter over candidates. */
+function wanted(kind: User["kind"], role: string | null): Want {
+  if (kind) return (candidate) => candidate.kind === kind;
+  if (role) return (candidate) => roleOf(candidate) === role;
+  return null;
+}
+
+async function findMatch(store: Store, me: User, purpose: Purpose | null, want: Want): Promise<Outcome> {
+  // In without a place (they skipped it): ask now, and the answer lands in the place step.
+  if (me.lat === null || me.lng === null) {
+    return { user: await store.updateUser(me.id, { onboarding_step: "asked_pitch" }), ...say(T.needPlace) };
+  }
   const open = await store.openMatchesFor(me.id);
   const pending = awaiting(open, me.id);
   if (pending && pending.user_a === me.id) {
@@ -244,11 +267,11 @@ async function findMatch(store: Store, me: User, purpose: Purpose | null, wantKi
   } else if (pending) {
     // Someone is waiting on their answer: re-send it instead of starting another.
     const other = await store.getUser(pending.user_a);
-    return say(T.mirror(firstName(other?.display_name), other?.kind ?? null, pending.rationale_b));
+    return say(T.mirror(firstName(other?.display_name), roleNoun(other), pending.rationale_b));
   }
   if (open.some((match) => match.status === "a_yes" && match.user_a === me.id)) return say(T.stillWaiting);
 
-  const proposal = await proposeBest(store, me, purpose, wantKind);
+  const proposal = await proposeBest(store, me, purpose, want);
   return say(proposal ?? T.nobodyNear);
 }
 
@@ -259,13 +282,13 @@ async function findMatch(store: Store, me: User, purpose: Purpose | null, wantKi
  * Real people who already have an intro waiting on their answer are skipped,
  * so nobody gets two at once.
  */
-async function proposeBest(store: Store, me: User, purpose: Purpose | null, wantKind: User["kind"]): Promise<string | null> {
+async function proposeBest(store: Store, me: User, purpose: Purpose | null, want: Want): Promise<string | null> {
   const chosen: Purpose = purpose ?? me.purposes[0] ?? "coffee";
   const demo = me.channel === "web";
   let candidates = await store.findCandidates(me, { demo, maxKm: MAX_KM, limit: 20 });
   if (demo) candidates = anchorDemos(me, candidates);
-  if (wantKind) {
-    const filtered = candidates.filter((candidate) => candidate.kind === wantKind);
+  if (want) {
+    const filtered = candidates.filter(want);
     if (filtered.length > 0) candidates = filtered;
   }
   const ranked = await rankMatches(toPerson(me), candidates.map(toPerson), chosen);
@@ -281,7 +304,7 @@ async function proposeBest(store: Store, me: User, purpose: Purpose | null, want
       rationale_b: top.rationaleForThem,
       opener: top.opener,
     });
-    return T.propose(firstName(them.display_name), them.kind, top.rationaleForMe);
+    return T.propose(firstName(them.display_name), roleNoun(them), top.rationaleForMe);
   }
   return null;
 }
@@ -294,8 +317,14 @@ async function proposeBest(store: Store, me: User, purpose: Purpose | null, want
  */
 export async function readyMessage(store: Store, user: User, pitch: string): Promise<string> {
   // Hiring is always across the aisle; coffee and cofounder search can go either way.
-  const wantKind = user.purposes.includes("hiring") && user.kind ? (user.kind === "engineer" ? "founder" : "engineer") : null;
-  const proposal = await proposeBest(store, user, null, wantKind).catch((error) => {
+  if (user.lat === null || user.lng === null) return T.readyNoPlace(user.kind, pitch);
+  // Hiring is always across the aisle; coffee and cofounder search can go either way.
+  const want: Want = !user.purposes.includes("hiring")
+    ? null
+    : user.kind === "founder"
+      ? (candidate) => candidate.kind !== "founder"
+      : (candidate) => candidate.kind === "founder";
+  const proposal = await proposeBest(store, user, null, want).catch((error) => {
     console.error("[brain] match on join failed:", error instanceof Error ? error.message : error);
     return null;
   });
@@ -329,7 +358,7 @@ async function answer(store: Store, me: User, yes: boolean): Promise<Outcome> {
           type: "propose_to_other",
           matchId: match.id,
           toUserId: other.id,
-          text: T.mirror(firstName(me.display_name), me.kind, match.rationale_b),
+          text: T.mirror(firstName(me.display_name), roleNoun(me), match.rationale_b),
         },
       ],
     };
@@ -369,8 +398,11 @@ async function updateProfile(
       return { user: await store.updateUser(me.id, { display_name: value.slice(0, 30) }), ...say(T.updated) };
     case "url":
       return { user: await store.updateUser(me.id, { url: value }), ...say(T.updated) };
-    case "kind":
-      return { user: await markReady(store, me, { kind: value === "engineer" ? "engineer" : "founder" }), ...say(T.updated) };
+    case "kind": {
+      const parsed = parseRole(value);
+      if (!parsed) return say(T.smalltalk);
+      return { user: await markReady(store, me, { kind: parsed.kind, enriched: withRole(me.enriched, parsed.role) }), ...say(T.updated) };
+    }
     case "pitch":
       return { user: await markReady(store, me, { pitch: cleanPitch(value) }), ...say(T.updated) };
     case "city": {

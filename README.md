@@ -29,6 +29,8 @@ site read: lib/luxor → Luxor sandbox runs luxor/enrich.mjs (Playwright) → /a
 - **Brain** (`lib/brain`): a deterministic state machine shared by both channels. `handleTurn` returns `{replies, actions}` and never calls Linq. Keyword rules run first; the LLM is only asked when they find nothing.
 - **Vibe check** (`lib/personality.ts`): right after "founder or engineer?", Moka sends 5 either/or questions in one message and reads the reply ("abbab", or free text through the model). Each user gets a character profile in `users.personality`: raw answers, a 0 to 1 score per trait, an archetype ("night-owl Craftsperson") and a one-line summary. One retry, then it moves on; "skip" skips it; "vibe check" retakes it later. It costs one extra Linq message per person.
 - **Personality card** (`app/card/[token]`, `lib/card.ts`): text "my card" and Moka replies with a private link to your card: archetype, the five answers as sliders, what you're working on and what you're up for. No login: the link carries the user id plus an HMAC of it (keyed with `MS_HASH_SECRET`), so it can't be guessed. It never shows a phone number, email, last name or personal link, and it unfurls in iMessage as an image of the card (`opengraph-image.tsx`). Optional: the task itself still finishes in iMessage.
+- **Any role, no site needed** (`lib/roles.ts`): onboarding takes any answer to "what do you do". Founder and engineer stay in `users.kind`; anyone else keeps `kind` null and their own word ("designer", "product manager") in `enriched.role`, so there is no migration. A site is optional, and so is the place: "skip" carries on without one, the person is still in, and Moka asks where they are when they first want an intro. The home page counts everyone who texted (`store.memberStats()`), and says how many are not on the map yet and why; `/me` lists what a profile still lacks.
+- **Sign-in** (`lib/auth.ts`, `app/login`, `app/me`): no password and no email, because Moka only knows people by the phone they text from. Text "login" and Moka replies with a link; opening it shows a Sign in button, and pressing it sets a session cookie and lands on `/me` (your profile and the intros in motion). The link works once and for 15 minutes, the session lasts 30 days, and both are HMAC-signed with `AUTH_SECRET`, so there is no new table: a link's first use is counted in `rate_limits`. The link page is plain HTML outside the app layout so the third-party page-visit script never sees the token, and `/api/turns` cuts the link down to its host. One Linq message per sign-in. Sessions cannot be revoked one by one; changing `AUTH_SECRET` signs everyone out.
 - **Matcher** (`lib/matcher`): score = 0.4·cosine + 0.25·purpose fit + 0.15·distance decay (0 at 30 miles) + 0.2·personality compatibility (shared rhythm for coffee; opposite role and decision style for cofounders). One LLM call writes the rationales and the opener, using only the shared traits the code verified. See [`proof/shelled.md`](proof/shelled.md) for its status.
 - **Match on join**: the last onboarding message already carries a first intro ("You're in. Maya is ... Want an intro?"), so nobody has to know to ask. People who join with nobody nearby are told they're first in line; they stay in the pool, get offered to the next good newcomer, and are texted only once that newcomer says yes. Anyone with an intro already waiting on their answer is skipped. A new ask replaces an unanswered offer.
 - **Linq** (`lib/linq.ts`): Standard Webhooks verification, both payload versions, group creation, display name, poll, typing, and `guardedSend`, which stops proactive sends at 85% of the cap and everything at the cap.
@@ -50,7 +52,7 @@ It starts with no env file at all: the in-memory store, keyword parsing, a local
 ```bash
 npm run typecheck
 npm run lint
-npm test               # matcher, brain flow, webhook, redaction, rate limits
+npm test               # matcher, brain flow, webhook, redaction, rate limits, sign-in
 npm run build
 ```
 
@@ -68,6 +70,7 @@ Copy `.env.example` to `.env.local` and set the same keys in Vercel. Every key i
 | `LUXOR_AUTH_TOKEN`, `INGEST_TOKEN`, `APP_URL`, `LUXOR_IMAGE` | Site reading. Needs a public https `APP_URL`. |
 | `REPO_URL`, `SHELLED_SHARE_URL` | Links on the companion page. |
 | `CRON_SECRET` | Lets Vercel call `/api/cron`. |
+| `AUTH_SECRET` | Signs sign-in links and session cookies. Any long random string (`openssl rand -hex 32`). Falls back to `MS_HASH_SECRET`; with neither set, sign-in is off in production. |
 | `MS_INGEST_KEY`, `MS_PROJECT_ID`, `MS_HASH_SECRET` | Merry Shipmas unique-sender counter and hashing. |
 
 ## Scripts
@@ -75,6 +78,8 @@ Copy `.env.example` to `.env.local` and set the same keys in Vercel. Every key i
 | Command | What it does |
 |---|---|
 | `npm run seed:demo` | Inserts the 8 demo profiles into Supabase with real embeddings. |
+| `npm run seed:crowd -- 556` | Grows the demo pool. Each profile is made by a real onboarding chat with the brain, answered from one company's public [yc-oss](https://github.com/yc-oss/api) listing (one-liner, industry, tags, city). Saved as `is_demo`, with no person's name, company name or link: shown as "demo profile" on the map, offered only to the browser tester, never texted, never counted as a user. Dry run without Supabase. |
+| `MOKA_LOCAL_MEMBERS=556 npm run dev` | Local testing with a full pool: adds 556 made-up ordinary members (not demo profiles) to the in-memory store, so the member count, the map, the turns feed and real matching can be tried. Each one comes with the onboarding chat that produced the profile, worded differently per person and timed across the two hours before the server started; a test replays all 556 chats through the brain and checks each yields its profile. Dev server and tests only: ignored in a production build and on Vercel, never written to Supabase, and their sender keys (`local:member-NNN`) are not phone numbers, so nothing can text them. |
 | `npm run luxor:image` | Builds the Luxor image with Playwright and Chromium; prints `LUXOR_IMAGE`. Needs `REPO_URL`. |
 | `npm run luxor:directory -- "Palo Alto" 25` | Reads YC company sites in a sandbox to fill the startup map. |
 
@@ -88,6 +93,10 @@ Copy `.env.example` to `.env.local` and set the same keys in Vercel. Every key i
 | `GET /api/turns` | public | Last 50 turns, redacted. |
 | `POST /api/linq/webhook` | Linq signature | Inbound iMessage. |
 | `POST /api/ingest/enrich`, `/api/ingest/startups` | `INGEST_TOKEN` | Called from inside Luxor sandboxes. |
+| `GET /login` | public | How to sign in: text "login". |
+| `GET /login/<token>`, `POST /login/<token>` | one-time signed link | Shows the Sign in button; the POST sets the session cookie and redirects to `/me`. |
+| `GET /me` | session cookie | The signed-in person's profile and intros. Redirects to `/login` without a session. |
+| `POST /logout` | session cookie | Clears the session on this device. |
 | `GET /api/cron` | `CRON_SECRET` | Daily: expire unanswered matches, close finished groups, fail stuck runs. |
 
 ## Manual steps (a person has to do these)

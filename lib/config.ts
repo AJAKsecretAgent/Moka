@@ -74,6 +74,10 @@ export const config = {
   get msHashSecret() {
     return read("MS_HASH_SECRET");
   },
+  /** Signs sign-in links and session cookies (lib/auth.ts). Falls back to MS_HASH_SECRET. */
+  get authSecret() {
+    return read("AUTH_SECRET") ?? read("MS_HASH_SECRET");
+  },
   get version() {
     return (read("VERCEL_GIT_COMMIT_SHA") ?? "dev").slice(0, 7);
   },

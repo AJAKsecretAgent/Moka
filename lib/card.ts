@@ -50,7 +50,8 @@ const PURPOSE_WORDS: Record<Purpose, string> = { coffee: "coffee chats", cofound
 /** Everything the card shows. Never the phone number, email or a personal link. */
 export function cardView(user: User) {
   const firstName = user.display_name?.trim().split(/\s+/)[0] ?? null;
-  const kind = user.kind === "engineer" ? "Engineer" : user.kind === "founder" ? "Founder" : "Builder";
+  const role = user.kind ?? user.enriched?.role ?? "builder";
+  const kind = role.charAt(0).toUpperCase() + role.slice(1);
   return {
     name: firstName,
     kind,
