@@ -10,8 +10,6 @@ import { Tester } from "./components/Tester";
 
 export const dynamic = "force-dynamic";
 
-const DEFAULT_REPO = "https://github.com/AJAKsecretAgent/Moka";
-
 async function loadData(): Promise<{ runs: LuxorRun[]; points: MapPoint[]; stats: MemberStats | null; error: boolean }> {
   try {
     const store = getStore();
@@ -59,8 +57,6 @@ function runTarget(run: LuxorRun): string {
 export default async function Home() {
   const [{ runs, points, stats, error }, signedIn] = await Promise.all([loadData(), currentUserId()]);
   const number = config.linqFromNumber;
-  const repo = config.repoUrl ?? DEFAULT_REPO;
-  const shelled = config.shelledShareUrl;
   const startups = points.filter((point) => point.kind === "startup").length;
   // Everyone who texted counts as a member, with or without a site or a place.
   const members = stats?.members ?? points.filter((point) => point.kind === "user").length;
@@ -182,20 +178,6 @@ export default async function Home() {
           </div>
         </div>
       </section>
-
-      <footer className="foot">
-        <div>
-          <strong>Moka</strong> is a Merry Shipmas 2026 entry for the Linq challenge, with Luxor Agent Cloud and Shelled AI.
-        </div>
-        <nav aria-label="Proof and source">
-          <a href={repo}>Source</a>
-          <a href={`${repo}/blob/main/proof/shelled.md`}>Shelled proof</a>
-          {shelled && <a href={shelled}>Shelled session</a>}
-          <a href={`${repo}/blob/main/proof/luxor.md`}>Luxor proof</a>
-          <a href="/api/health">Health</a>
-          <a href="/api/turns">Redacted turns</a>
-        </nav>
-      </footer>
     </main>
   );
 }
