@@ -1,9 +1,7 @@
-// Grows the demo pool: N demo profiles (556 by default), each made by a
-// real onboarding chat with Moka's brain, answered from one company's
-// public yc-oss listing. See lib/crowd.ts for what these are and are not.
+// Seeds demo profiles from public yc-oss listings through Moka's onboarding
+// flow. See lib/crowd.ts for what these profiles are and are not.
 //
-// Usage: npm run seed:crowd            # 556 profiles
-//        npm run seed:crowd -- 100     # another size
+// Usage: npm run seed:crowd -- <count>
 //
 // With Supabase configured the profiles are saved (re-running updates them
 // in place). Without it this is a dry run: the chats happen, nothing is kept.
@@ -15,8 +13,8 @@ import { chatWithMoka, demoProfile, pickPersonas, YC_LIST, type YcCompany } from
 import { getStore, MemoryStore } from "../lib/db";
 
 async function main() {
-  const target = Number(process.argv[2] ?? 556);
-  if (!Number.isInteger(target) || target < 1 || target > 2000) throw new Error("Usage: npm run seed:crowd -- [count, 1 to 2000]");
+  const target = Number(process.argv[2]);
+  if (!process.argv[2] || !Number.isInteger(target) || target < 1 || target > 2000) throw new Error("Usage: npm run seed:crowd -- <count, 1 to 2000>");
   const save = supabaseConfigured();
   if (!save) console.warn("No SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY: dry run, nothing is saved.");
   if (!openaiConfigured()) console.warn("No OPENAI_API_KEY: using the local embedding. Re-run with a key before going live.");

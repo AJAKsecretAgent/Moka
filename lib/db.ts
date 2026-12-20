@@ -7,7 +7,6 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { config, supabaseConfigured } from "./config";
 import { demoPool, poolSenderKey } from "./matcher/demoPool";
 import { FIXTURES } from "./matcher/fixtures";
-import { localMemberCount, localMembers } from "./localMembers";
 import { cosine, haversineKm } from "./matcher";
 import type { Channel, Invite, LuxorRun, MatchRow, MatchStatus, Prospect, ProspectStatus, Spot, Startup, Turn, User } from "./types";
 
@@ -195,42 +194,12 @@ function demoUsers(): User[] {
   }));
 }
 
-/**
- * Made-up ordinary members for local testing, with the chats that signed
- * them up (lib/localMembers.ts). Empty unless MOKA_LOCAL_MEMBERS is set on a dev server.
- */
-function localData(): { users: User[]; turns: Turn[] } {
-  const users: User[] = [];
-  const lines: Array<Omit<Turn, "id">> = [];
-  for (const { chat, ready_at, ...member } of localMembers(localMemberCount())) {
-    const id = randomUUID();
-    users.push({
-      ...member,
-      id,
-      channel: "imessage",
-      sender_hash: hashSender(member.sender_key),
-      url: null,
-      onboarding_step: "ready",
-      opted_in_at: ready_at,
-      linq_chat_id: null,
-      is_demo: false,
-    });
-    for (const line of chat) {
-      lines.push({ user_id: id, channel: "imessage", direction: line.direction, body: line.body, linq_chat_id: null, linq_message_id: null, created_at: line.at });
-    }
-  }
-  // Turn ids follow the clock, as they would have had the chats happened live.
-  lines.sort((a, b) => a.created_at.localeCompare(b.created_at));
-  return { users, turns: lines.map((line, index) => ({ ...line, id: index + 1 })) };
-}
-
 function freshMemoryState(): MemoryState {
-  const local = localData();
   return {
-    users: new Map([...demoUsers(), ...local.users].map((user) => [user.id, user])),
+    users: new Map(demoUsers().map((user) => [user.id, user])),
     matches: new Map(),
-    turns: local.turns,
-    turnSeq: local.turns.length,
+    turns: [],
+    turnSeq: 0,
     runs: new Map(),
     spots: new Map(),
     budget: new Map(),

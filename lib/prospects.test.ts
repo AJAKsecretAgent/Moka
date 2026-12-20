@@ -17,7 +17,7 @@ import { MemoryStore } from "./db";
 import { baseDomain, contactProspect, findContactEmail, invite, INVITES_PER_DAY, pickAddress, removeProspect, SENT } from "./prospects";
 import type { User } from "./types";
 
-for (const key of ["OPENAI_API_KEY", "LINQ_API_KEY", "LUXOR_AUTH_TOKEN", "SUPABASE_URL", "MOKA_LOCAL_MEMBERS", "SMTP_USER", "SMTP_PASS"]) {
+for (const key of ["OPENAI_API_KEY", "LINQ_API_KEY", "LUXOR_AUTH_TOKEN", "SUPABASE_URL", "SMTP_USER", "SMTP_PASS"]) {
   delete process.env[key];
 }
 

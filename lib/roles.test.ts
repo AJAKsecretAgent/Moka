@@ -19,7 +19,7 @@ import { MemoryStore } from "./db";
 import { purposeFit, type Person } from "./matcher";
 import { parseRole, roleNoun } from "./roles";
 
-for (const key of ["OPENAI_API_KEY", "LINQ_API_KEY", "LUXOR_AUTH_TOKEN", "SUPABASE_URL", "MOKA_LOCAL_MEMBERS"]) delete process.env[key];
+for (const key of ["OPENAI_API_KEY", "LINQ_API_KEY", "LUXOR_AUTH_TOKEN", "SUPABASE_URL"]) delete process.env[key];
 
 let store: MemoryStore;
 beforeEach(() => {
