@@ -1107,8 +1107,11 @@ html {
 }
 
 .topnav {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
   margin-bottom: 8px;
-  padding-right: 120px;
+  padding-right: 154px;
 }
 
 .topnav a {
@@ -1372,7 +1375,7 @@ html[data-theme="dark"] .cta:hover {
 .theme-toggle {
   position: fixed;
   z-index: 1000;
-  top: 16px;
+  top: 30px;
   right: max(16px, calc((100vw - 1240px) / 2 + 32px));
   display: inline-flex;
   align-items: center;
@@ -1385,6 +1388,7 @@ html[data-theme="dark"] .cta:hover {
   color: var(--cream-dim);
   box-shadow: var(--panel-shadow);
   font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
@@ -1417,12 +1421,12 @@ html[data-theme="dark"] .cta:hover {
   }
 
   .theme-toggle {
-    top: 12px;
+    top: 20px;
     right: 16px;
   }
 
   .topnav {
-    padding-right: 112px;
+    padding-right: 144px;
   }
 
   .hero {
