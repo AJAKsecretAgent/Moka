@@ -18,6 +18,7 @@
     "test": "vitest run",
     "seed:demo": "tsx --env-file-if-exists=.env.local scripts/seed-demo.ts",
     "seed:crowd": "tsx --env-file-if-exists=.env.local scripts/seed-crowd.ts",
+    "ms:backfill": "tsx --env-file-if-exists=.env.local --env-file-if-exists=.env.local.off scripts/ms-backfill.ts",
     "luxor:directory": "tsx --env-file-if-exists=.env.local scripts/luxor-directory.ts",
     "luxor:image": "tsx --env-file-if-exists=.env.local luxor/image/build-template.ts"
   },
