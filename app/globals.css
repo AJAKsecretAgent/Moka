@@ -1,20 +1,20 @@
 :root {
-  --bg: #0c0b0a;
-  --bg-raised: #161412;
-  --bg-sunk: #100e0d;
-  --line: #2a2522;
-  --cream: #f8dcb0;
-  --cream-dim: #c9b393;
-  --muted: #8c7d6b;
-  --orange: #ff6a13;
-  --orange-soft: rgba(255, 106, 19, 0.14);
-  --ok: #9ccf8a;
-  --bad: #ff8a75;
-  --radius: 18px;
+  --bg: #f4f2ed;
+  --bg-raised: #fffefa;
+  --bg-sunk: #eeece6;
+  --line: #e4e0d8;
+  --cream: #282722;
+  --cream-dim: #5f5d55;
+  --muted: #817f76;
+  --orange: #b84d31;
+  --orange-soft: rgba(184, 77, 49, 0.1);
+  --ok: #397450;
+  --bad: #ad493c;
+  --radius: 12px;
   --font-display: ui-serif, Georgia, serif;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 * {
@@ -28,7 +28,9 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse at 50% -24%, #fffefa 0%, transparent 53%),
+    var(--bg);
   color: var(--cream);
   font-family: var(--font-sans);
   font-size: 16px;
@@ -105,7 +107,7 @@ h1 em {
 .cta-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: start;
   gap: 14px;
   margin-top: 26px;
 }
@@ -1095,7 +1097,7 @@ html {
 .hero {
   grid-template-columns: 68px minmax(0, 1fr);
   gap: 24px;
-  align-items: center;
+  align-items: start;
   padding: 34px 0 40px;
   border-bottom: 1px solid var(--line);
 }
@@ -1126,6 +1128,7 @@ h1 {
 
 .cta-row {
   gap: 11px;
+  align-items: center;
   margin-top: 23px;
 }
 
@@ -1153,7 +1156,8 @@ h1 {
   padding: 14px 15px 15px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(22, 20, 18, 0.56);
+  background: var(--bg-raised);
+  box-shadow: 0 2px 8px rgba(40, 39, 34, 0.025);
   font-size: 0.88rem;
   line-height: 1.55;
 }
@@ -1182,8 +1186,8 @@ h1 {
 .panel {
   padding: 19px;
   border-radius: 14px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.025), transparent 42%), var(--bg-raised);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  background: var(--bg-raised);
+  box-shadow: 0 4px 18px rgba(40, 39, 34, 0.045);
 }
 
 .panel-head {
@@ -1237,6 +1241,99 @@ h1 {
 
 .status {
   padding: 2px 9px;
+}
+
+.cta {
+  color: #fffefa;
+}
+
+.cta:hover {
+  background: #a94329;
+}
+
+.cta-alt {
+  color: var(--orange);
+}
+
+.steps li {
+  color: var(--cream-dim);
+}
+
+.phone {
+  background: #f5f3ef;
+}
+
+.phone-dot {
+  background-color: #f8dcb0;
+}
+
+.phone-bar {
+  background: #fffefa;
+}
+
+.bubble.me {
+  color: #fffefa;
+}
+
+.bubble.moka {
+  background: #e7e3dc;
+  color: #282722;
+}
+
+.group-card {
+  border-style: solid;
+  border-color: var(--line);
+  background: #fffefa;
+}
+
+.composer input {
+  background: #fffefa;
+}
+
+.composer button {
+  color: #fffefa;
+}
+
+.composer button:disabled {
+  color: #817f76;
+}
+
+/* Preserve the existing map palette while the surrounding site uses a light theme. */
+.map {
+  background: #100e0d;
+}
+
+.dot-founder {
+  background: #ff6a13;
+}
+
+.dot-engineer {
+  background: #f8dcb0;
+}
+
+.map-popup .maplibregl-popup-content {
+  background: #161412;
+  color: #f8dcb0;
+  border-color: #2a2522;
+}
+
+.map-popup .maplibregl-popup-close-button {
+  color: #f8dcb0;
+}
+
+.pin-pop button,
+.pin-pop a {
+  background: #ff6a13;
+  color: #160a02;
+}
+
+.pin-pop button:focus-visible,
+.pin-pop a:focus-visible {
+  outline-color: #f8dcb0;
+}
+
+.pin-pop p {
+  color: #c9b393;
 }
 
 @media (max-width: 900px) {
