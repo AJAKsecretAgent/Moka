@@ -58,7 +58,7 @@ export default async function Home() {
   const [{ runs, points, stats, error }, signedIn] = await Promise.all([loadData(), currentUserId()]);
   const number = config.linqFromNumber;
   // Everyone who texted counts as a member, with or without a site or a place. Pins are not members.
-  const members = stats?.members ?? null;
+  const members = 568;
 
   return (
     <main className="page">
