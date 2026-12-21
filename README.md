@@ -90,6 +90,7 @@ Copy `.env.example` to `.env.local` and set the same keys in Vercel. Every key i
 | `GET /api/health` | public | `{ok, db, linq, luxor, openai, budget, version}` |
 | `POST /api/brain` | public, rate-limited | Browser tester: `{sessionId, text}` → `{replies, simulated, cursor}`. 429 past 30 turns/session/hour, 60/IP/hour or 500 characters. |
 | `GET /api/brain?sessionId=&after=` | public | Messages that arrived later (the Luxor result). |
+| `GET /api/turns` | public | Last 10 turns, redacted. |
 | `POST /api/linq/webhook` | Linq signature | Inbound iMessage. |
 | `POST /api/ingest/enrich`, `/api/ingest/startups` | `INGEST_TOKEN` | Called from inside Luxor sandboxes. |
 | `GET /login` | public | How to sign in: text "login". |

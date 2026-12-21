@@ -1,4 +1,4 @@
-// Redaction of names, numbers and links in message text (PLAN section 7). The public /api/turns feed that used it is gone.
+// Redaction for the public /api/turns feed (PLAN section 7).
 
 const PERSONAL_HOSTS = /(^|\.)(linkedin\.com|github\.com|twitter\.com|x\.com|instagram\.com|facebook\.com|threads\.net|bsky\.app|calendly\.com|t\.me|wa\.me)$/i;
 
