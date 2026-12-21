@@ -1475,3 +1475,24 @@ html[data-theme="dark"] .cta:hover {
     height: 560px;
   }
 }
+
+/* ---------- social proof under the hero buttons */
+
+.seen-on {
+  margin: 18px 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.seen-on strong {
+  color: var(--ink, inherit);
+  font-weight: 600;
+}
+
+.seen-on a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

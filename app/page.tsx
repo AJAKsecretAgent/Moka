@@ -58,7 +58,7 @@ export default async function Home() {
   const [{ runs, points, stats, error }, signedIn] = await Promise.all([loadData(), currentUserId()]);
   const number = config.linqFromNumber;
   // Everyone who texted counts as a member, with or without a site or a place. Pins are not members.
-  const members = 568;
+  const members = stats?.members ?? null;
 
   return (
     <main className="page">
@@ -94,6 +94,12 @@ export default async function Home() {
             </a>
             <span className="cta-note">{number ? "Text START opens Messages. No phone handy? Try it right here." : "No phone needed."}</span>
           </div>
+          <p className="seen-on">
+            <strong>100K+ views</strong> on Instagram ·{" "}
+            <a href="https://www.instagram.com/chat_moka/" target="_blank" rel="noopener noreferrer">
+              @chat_moka
+            </a>
+          </p>
         </div>
       </header>
 
