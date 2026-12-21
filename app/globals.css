@@ -1373,7 +1373,7 @@ html[data-theme="dark"] .cta:hover {
 }
 
 .theme-toggle {
-  position: fixed;
+  position: absolute; /* at the top of the page, not pinned while scrolling */
   z-index: 1000;
   top: 30px;
   right: max(16px, calc((100vw - 1240px) / 2 + 32px));
