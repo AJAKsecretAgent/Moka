@@ -108,3 +108,14 @@ describe("demoPool", () => {
     expect(pool.some((p) => fixtureIds.has(p.id))).toBe(false);
   });
 });
+
+describe("cleanRationale", () => {
+  it("drops a leading placeholder subject so the text still completes \"<name> is ...\"", async () => {
+    const { cleanRationale } = await import("./index");
+    expect(cleanRationale("{me} is focused on crop intelligence for farms.")).toBe("focused on crop intelligence for farms");
+  });
+  it("rejects a rationale with a placeholder left inside it", async () => {
+    const { cleanRationale } = await import("./index");
+    expect(cleanRationale("building tools that {them} would like")).toBeNull();
+  });
+});
