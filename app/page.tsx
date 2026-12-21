@@ -15,7 +15,8 @@ async function loadData(): Promise<{ runs: LuxorRun[]; points: MapPoint[]; stats
     const store = getStore();
     const [runs, points, stats] = await Promise.all([
       store.recentRuns(8),
-      store.mapPoints(),
+      // Members only: every pin is someone who texted Moka.
+      store.mapPoints(true),
       // The map still loads if the count fails.
       store.memberStats().catch((error) => {
         console.error("[page] member count failed:", error instanceof Error ? error.message : error);
@@ -57,7 +58,8 @@ function runTarget(run: LuxorRun): string {
 export default async function Home() {
   const [{ runs, points, stats, error }, signedIn] = await Promise.all([loadData(), currentUserId()]);
   const number = config.linqFromNumber;
-  // Everyone who texted counts as a member, with or without a site or a place. Pins are not members.
+  // Everyone who texted counts as a member, with or without a site or a place. The map shows the
+  // founders and engineers among them who gave a place.
   const members = stats?.members ?? null;
 
   return (

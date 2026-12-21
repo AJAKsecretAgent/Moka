@@ -62,7 +62,8 @@ export interface Store {
   findCandidates(me: User, options: { demo: boolean; maxKm: number; limit: number }): Promise<User[]>;
   /** Names of every user, for redaction. */
   knownNames(): Promise<string[]>;
-  mapPoints(): Promise<MapPoint[]>;
+  /** Map pins. `membersOnly` leaves out the invitable company pins, so every pin is someone who texted Moka. */
+  mapPoints(membersOnly?: boolean): Promise<MapPoint[]>;
   memberStats(): Promise<MemberStats>;
 
   createMatch(input: NewMatch): Promise<MatchRow>;
@@ -306,11 +307,12 @@ export class MemoryStore implements Store {
     }
     return stats;
   }
-  async mapPoints() {
+  async mapPoints(membersOnly = false) {
     // Same rules as map_points() in 0004_prospects.sql.
     const points: Array<MapPoint & { demo: boolean; at: string }> = [];
     for (const user of this.state.users.values()) {
       if (user.lat === null || user.lng === null || !user.opted_in_at || user.channel !== "imessage") continue;
+      if (user.is_demo && membersOnly) continue;
       if (user.is_demo) {
         const prospect = this.state.prospects.get(user.id);
         if (!prospect || !OPEN_PROSPECT.includes(prospect.status)) continue;
@@ -632,7 +634,30 @@ export class SupabaseStore implements Store {
     ]);
     return { members, settingUp, noPlace, noSite, onMap: members - settingUp - noPlace, browser };
   }
-  async mapPoints() {
+  async mapPoints(membersOnly = false) {
+    if (membersOnly) {
+      // The member half of map_points(), without the company pins. Rounded to ~1 km like the SQL.
+      const members = check(
+        await this.db
+          .from("users")
+          .select("id, lat, lng, kind")
+          .eq("is_demo", false)
+          .eq("channel", "imessage")
+          .not("opted_in_at", "is", null)
+          .not("lat", "is", null)
+          .not("lng", "is", null)
+          .in("kind", ["founder", "engineer"])
+          .order("created_at", { ascending: false })
+          .limit(3000),
+        "mapPoints",
+      ) as Row[];
+      return (members ?? []).map((row) => ({
+        id: String(row.id),
+        lat: Math.round(Number(row.lat) * 100) / 100,
+        lng: Math.round(Number(row.lng) * 100) / 100,
+        kind: (row.kind === "engineer" ? "engineer" : "founder") as MapPoint["kind"],
+      }));
+    }
     const rows = check(await this.db.rpc("map_points"), "mapPoints") as Row[];
     return (rows ?? []).map((row) => ({
       id: String(row.id),
