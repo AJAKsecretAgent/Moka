@@ -1,9 +1,11 @@
-# Linq demo video
+# Linq demo
 
-> **Status: PENDING.** Not recorded yet.
+- [ ] PENDING: link to the demo video (up to 60 seconds).
 
-- [ ] PENDING: link to the video (up to 60 seconds).
+The full flow ran on two real iPhones on 21 Dec 2026: "coffee with a founder this week", the proposal, yes on both phones, the three-way group chat with the intro, and the poll with both votes. The messages are in [`linq-messages.md`](linq-messages.md), with notes on what went wrong.
 
-What to show, on a physical iPhone if possible (the starter kit says a real iPhone recording is optional, but it is the clearest proof): START → the two questions → "Got it, you're building …" → "coffee with a founder this week" → the proposal → yes on both phones → the group chat with the intro and the poll. Keep phone numbers out of view.
+The line's status on 20 Dec 2026, from `GET /api/health` on the live app:
 
-The Linq event sandbox line runs through 1 Jan 2027 PT (starter kit), so there is no need to rush this for that reason, but record a first take as soon as the full flow works.
+![Health check showing Linq connected](linq-proof.png)
+
+Keep phone numbers out of view in the video.

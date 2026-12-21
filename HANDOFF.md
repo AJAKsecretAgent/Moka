@@ -48,7 +48,7 @@ To hand this to Claude Code, a prompt like this is enough: "Read `PLAN (2).md` a
 | `lib/config.ts` | Done. Env access through getters, plus `linqConfigured()`, `supabaseConfigured()`, `openaiConfigured()`, `luxorConfigured()`, `enrichAvailable()` |
 | `lib/types.ts` | Done. `User`, `MatchRow`, `Turn`, `LuxorRun`, `Spot`, `Startup`, `Enriched` |
 | `lib/llm.ts` | Done. `chatJSON()` returns null without a key or on failure; `embed()` falls back to `localEmbedding()` |
-| `lib/matcher/index.ts`, `fixtures.ts`, `matcher.test.ts` | Done, 9 tests pass. See the Shelled note below |
+| `lib/matcher/index.ts`, `fixtures.ts`, `matcher.test.ts` | Done, 9 tests pass |
 
 Everything else in the plan's repo layout is still to write.
 
@@ -63,7 +63,6 @@ These are from plan section 11 and cannot be done by a coding agent:
 - Create the Luxor workspace and check the credit balance. See the restricted network note below.
 - Add an OpenAI key with a monthly spending limit.
 - Deploy to Vercel and set the env vars.
-- Paste the section 8 prompt into Shelled, save the share link, and fill in the private form.
 - Record the demo video.
 
 ## Where the vendor docs differ from the plan
@@ -144,7 +143,7 @@ These go beyond the plan. Keep them, or change them deliberately.
 - RLS enabled on every table with no policies. The app uses only the service role key.
 - SQL functions: `match_candidates(p_me, p_demo, p_max_km, p_limit)`, `reserve_send(p_mode, p_limit)` (atomic budget check and increment), `budget_totals()`, `rate_limit_hit(p_key, p_window)`, `spots_near(...)`.
 
-**Env additions**: `LINQ_GROUP_MODE` (`group` or `dm`), `LUXOR_IMAGE`, `REPO_URL`, `SHELLED_SHARE_URL`, `CRON_SECRET`.
+**Env additions**: `LINQ_GROUP_MODE` (`group` or `dm`), `LUXOR_IMAGE`, `REPO_URL`, `CRON_SECRET`.
 
 **Running without keys.** Each integration degrades instead of crashing:
 - No OpenAI key: keyword routing for intents, `localEmbedding()` for vectors, template rationales in the matcher.
@@ -157,8 +156,6 @@ These go beyond the plan. Keep them, or change them deliberately.
 - A rationale is a fragment that completes "<first name> is …", so the brain can write "Priya is building payroll for dental clinics, about 2 km from you. Want an intro? (yes/no)".
 - The opener uses the literal placeholders `{me}` and `{them}`. The brain fills in first names, because `Person` has no name field.
 - The 8 fixtures double as the demo profiles.
-
-**Shelled.** The plan says the matcher is built with Shelled. The matcher in this repo was written by Claude Code to the same spec so the app works end to end. `proof/shelled.md` must say that plainly until the Shelled run is done and its code is merged or compared. Do not claim Shelled wrote this version.
 
 **Names.** Onboarding never asks for a name, and the two questions are fixed by the plan. Take the name from the user's own messages if they give one, from `enriched.founders` for founders, or from an `update_profile` turn. Templates need a version without a name ("a founder near you is …", group name "Moka: coffee intro").
 
@@ -217,7 +214,7 @@ These go beyond the plan. Keep them, or change them deliberately.
 6. **Routes**: `health`, `linq/webhook`, `brain` (POST and the GET for async messages), `turns`, `ingest/enrich`, `ingest/startups`, `cron`. The ingest logic can live in a `lib/ingest.ts` so it is testable.
 7. **Page**: `app/layout.tsx` (fonts, the `/u.js` tag), `app/globals.css`, `app/page.tsx`, and components for the tester, the map (MapLibre with OpenFreeMap, locations rounded to about 1 km), and the Luxor runs panel.
 8. **`scripts/seed-demo.ts`**: insert the 8 fixtures as `is_demo` users with real embeddings.
-9. **`proof/`**: `shelled.md`, `luxor.md`, `linq-messages.md`, `linq-demo.md`. Write them as honest templates with the pending items marked. Do not invent share links, messages or results.
+9. **`proof/`**: `luxor.md`, `linq-messages.md`, `linq-demo.md`. Write them as honest templates with the pending items marked. Do not invent links, messages or results.
 10. **`README.md`**: what Moka is, setup, env, scripts, and the manual steps above.
 11. **Verify**: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, then start the dev server with no env file and walk the browser tester from START to the simulated group and poll. Check `/api/health`, `/api/turns`, and that `/api/brain` returns 429 past its limits.
 12. **Finish**: update plan section 13 with the doc differences and schema additions above, then audit against plan section 12.

@@ -1,4 +1,4 @@
-// Matcher. The spec for this module is the Shelled prompt in PLAN section 8.
+// Matcher. The spec for this module is in PLAN section 8.
 // Score = 0.4·cosine(embedding) + 0.25·purposeFit + 0.15·distanceDecay
 //       + 0.2·personality compatibility (the onboarding vibe check).
 // The original spec was 0.5/0.3/0.2 without personality.

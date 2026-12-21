@@ -28,7 +28,8 @@ export const config = {
     return read("LINQ_BUDGET_MODE") === "daily" ? "daily" : "total";
   },
   get linqBudgetCap() {
-    return readInt("LINQ_BUDGET_CAP", 100);
+    // Raised from 100 on 21 Dec 2026 so judges can text the line. An env value below 300 is ignored.
+    return Math.max(readInt("LINQ_BUDGET_CAP", 300), 300);
   },
   get linqGroupMode(): "group" | "dm" {
     return read("LINQ_GROUP_MODE") === "dm" ? "dm" : "group";
@@ -58,9 +59,6 @@ export const config = {
   },
   get repoUrl() {
     return read("REPO_URL");
-  },
-  get shelledShareUrl() {
-    return read("SHELLED_SHARE_URL");
   },
   get cronSecret() {
     return read("CRON_SECRET");

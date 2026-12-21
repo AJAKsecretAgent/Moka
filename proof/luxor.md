@@ -2,7 +2,7 @@
 
 Moka needs a browser to build a profile without asking for one: a Luxor sandbox reads the user's site (and up to 3 about/team/careers/jobs pages), and a second job reads company sites for the startup map. The sandbox never sees the OpenAI key; it posts page text back and the app does the extraction.
 
-> **Status: code done, no live run recorded yet.** Fill in the "Recorded runs" section after the first real run. Do not paste results that did not happen.
+> **Status: live.** Three real sandbox runs are recorded below. The companion page at https://moka-rose.vercel.app shows the latest runs in its "Live Luxor runs" panel.
 
 ## Code
 
@@ -35,4 +35,16 @@ A Luxor workspace that has never bought credits gets a **restricted network**: o
 
 ## Recorded runs
 
-- [ ] PENDING: run id, kind, target, status, pages, duration, sandbox id (from the panel or the `luxor_runs` table).
+From the `luxor_runs` table on the live database. Each run read a site a real person gave while joining over iMessage. All three ran with `networkMode` = `FULL`.
+
+| Run id | Kind | Target | Status | Pages | Duration | Sandbox id | Started (UTC) |
+|---|---|---|---|---|---|---|---|
+| `7dba325f` | enrich | agriviz.co | done | 1 | 0.6 s | `01a27d25-d072-7c03-93dc-79b2c09cca28` | 16 Dec 2026, 04:39 |
+| `6220ae5e` | enrich | dreitondynamics.com | done | 1 | 0.1 s | `01a27d30-f0cc-7672-b2f8-a6b46a25465a` | 16 Dec 2026, 04:51 |
+| `54c9fc98` | enrich | leveluplearning.app | done | 2 | 0.4 s | `01a2808c-553f-79c2-8321-a854da0fd8e4` | 16 Dec 2026, 20:30 |
+
+The panel as it looked on 20 Dec 2026:
+
+![Live Luxor runs panel](luxor-proof.png)
+
+No directory run (`npm run luxor:directory`) has been recorded.

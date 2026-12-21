@@ -4,7 +4,7 @@ Moka is "LinkedIn without the larp." Founders and engineers text one iMessage nu
 
 This repo is a Merry Shipmas 2026 (NERDCONF) entry.
 - **Main challenge:** Linq ("One Text Away")
-- **Power-ups:** Shelled AI and Luxor Agent Cloud
+- **Power-up:** Luxor Agent Cloud
 - **Deadline:** Sat 19 Dec 2026, 23:59 PT (Sun 20 Dec 07:59 UTC)
 - **Hackathon project key:** `moka`
 - **Required video:** 60 seconds, recorded on a physical iPhone, showing the live iMessage conversation
@@ -70,7 +70,7 @@ MS_HASH_SECRET=          # any long random string
 
 ```
 app/
-  page.tsx                    # companion page: START button, browser tester, map, Luxor runs, Shelled proof links
+  page.tsx                    # companion page: START button, browser tester, map, Luxor runs
   api/
     health/route.ts           # GET, public
     linq/webhook/route.ts     # POST, Linq inbound + events
@@ -85,7 +85,7 @@ lib/
     onboarding.ts
     intents.ts
     templates.ts
-  matcher/                    # BUILT WITH SHELLED (see section 8)
+  matcher/                    # see section 8
     index.ts                  # rankMatches(...)
     fixtures.ts
     matcher.test.ts
@@ -102,7 +102,6 @@ luxor/
   directory.mjs               # runs INSIDE the sandbox
 supabase/migrations/0001_init.sql
 proof/
-  shelled.md                  # request, what worked, where it got stuck, links
   luxor.md                    # how to reproduce a sandbox run
   linq-messages.md            # five redacted messages
   linq-demo.md                # link to the 60-second iPhone video
@@ -273,16 +272,16 @@ Tone: short and lowercase-friendly, no emojis beyond one per message, never more
   - the browser tester wired to `/api/brain`
   - a map of nearby startups and opted-in users (coarse location only, rounded to about 1 km)
   - a "Live Luxor runs" panel reading `luxor_runs`
-  - links to the repo, `proof/shelled.md`, and the Shelled share link
+  - a link to the repo
   - the `/u.js` page-visit counter snippet from app.merryshipmas.com
 
 Keep the page and `/api/health` reachable without sign-in at all times.
 
 ---
 
-## 8. Shelled power-up: the matcher
+## 8. The matcher
 
-Give Shelled exactly one feature, with an example. Prompt to paste into Shelled:
+The matcher is one feature with one example. Its spec:
 
 > Build `lib/matcher/index.ts` exporting `rankMatches(me: Person, candidates: Person[], purpose: 'coffee'|'cofounder'|'hiring'): Match[]` where `Person = {id, kind, purposes, pitch, enriched, lat, lng, embedding}` and `Match = {candidateId, score, rationaleForMe, rationaleForThem, opener}`.
 > Score = 0.5·cosine(embedding) + 0.3·purposeFit + 0.2·distanceDecay (1 at 0 km, 0 at 15 km).
@@ -292,14 +291,7 @@ Give Shelled exactly one feature, with an example. Prompt to paste into Shelled:
 > Include `fixtures.ts` with 8 people and `matcher.test.ts` (vitest) asserting: hiring pairs rank a founder with hiring=true above one without; nobody beyond 15 km is returned; rationales are ≤ 20 words.
 > Example: me = engineer, Rust + infra, Palo Alto, purpose hiring; candidates include a Mountain View founder hiring infra engineers and an SF founder not hiring → the Mountain View founder ranks first.
 
-Then run the tests and call the matcher from `/api/brain` with fixtures. Record in `proof/shelled.md`:
-- the request (the prompt above)
-- the Shelled share link or session screenshot
-- the commit or PR link where Shelled's code landed
-- what worked
-- where it got stuck, with steps to reproduce the problem
-
-Then fill in the private Shelled form ("I built with Shelled", at least 10 characters per answer).
+Then run the tests and call the matcher from `/api/brain` with fixtures.
 
 ---
 
@@ -361,10 +353,10 @@ In the app, show the "Live Luxor runs" panel (kind, status, duration, sandbox id
    - Ask Linq whether the 100 messages reset daily, whether inbound messages count, whether a group message counts once or once per recipient, and when the line expires.
 
    Then scaffold Next.js, Supabase migration, `/api/health`, Linq webhook echoing "got it", deploy to Vercel, point the Linq webhook at it, and verify START round-trips on a real iPhone.
-2. **Wed:** brain onboarding + `/api/brain` + `/api/turns` with redaction. Build the Luxor image, `enrich.mjs`, ingest route, and the `luxor_runs` panel. Send the matcher prompt to Shelled.
-3. **Thu:** merge Shelled's matcher, then the match → yes/yes → group → poll flow. Add the budget guard, spots, and seed demo profiles. If the group test failed on Tuesday, build the two-DM fallback here.
+2. **Wed:** brain onboarding + `/api/brain` + `/api/turns` with redaction. Build the Luxor image, `enrich.mjs`, ingest route, and the `luxor_runs` panel.
+3. **Thu:** the matcher, then the match → yes/yes → group → poll flow. Add the budget guard, spots, and seed demo profiles. If the group test failed on Tuesday, build the two-DM fallback here.
 4. **Fri:** companion page polish (frontend pass), map, recruit outside users with the invite line, and the MS counters. Record a first take of the 60-second video as soon as the full flow works.
-5. **Sat:** two peer notes given and received, one shipped change, the five redacted messages into `proof/linq-messages.md`, the Shelled form, the final 60-second video, final submit before 23:59 PT. Film on a physical iPhone, show START through the group chat and poll, and keep phone numbers out of view. Do not leave this for later, since the line may expire before judging.
+5. **Sat:** two peer notes given and received, one shipped change, the five redacted messages into `proof/linq-messages.md`, the final 60-second video, final submit before 23:59 PT. Film on a physical iPhone, show START through the group chat and poll, and keep phone numbers out of view. Do not leave this for later, since the line may expire before judging.
 
 ## 12. Definition of done
 - [ ] Texting START and then "coffee with a founder this week" from a real iPhone ends in a group chat with an intro and a poll
@@ -376,7 +368,6 @@ In the app, show the "Live Luxor runs" panel (kind, status, duration, sandbox id
 - [ ] `/api/health` and the page are public; `/api/turns` is redacted
 - [ ] Unique senders are reported to Merry Shipmas; the page-visit counter is live
 - [ ] The repo is public; `luxor/` and `proof/luxor.md` show a sandbox run, and the app shows run results
-- [ ] `proof/shelled.md` is complete with a share link or screenshot and a commit link; the private form is submitted
 - [ ] Earlier code is listed at submission (none, if we start fresh)
 
 ## 13. Changes on 15 Dec 2026
@@ -411,7 +402,7 @@ Where the vendor docs differ from this plan, the docs won. Recorded here as the 
 
 Schema additions (all in `0001_init.sql`): `lat`/`lng` columns with a trigger that fills `location` (users, spots, startups); `users.linq_chat_id`; `users.is_demo`; the `asked_oneliner` step; the `closed` match status; a `geocache` table; a unique partial index on `turns.linq_message_id` for webhook dedupe; RLS on every table with no policies; SQL functions `match_candidates`, `reserve_send`, `budget_totals`, `rate_limit_hit`, `spots_near`.
 
-Env additions: `LINQ_GROUP_MODE`, `LUXOR_IMAGE`, `REPO_URL`, `SHELLED_SHARE_URL`, `CRON_SECRET`.
+Env additions: `LINQ_GROUP_MODE`, `LUXOR_IMAGE`, `REPO_URL`, `CRON_SECRET`.
 
 ## 13c. Changes on 16 Dec 2026
 
