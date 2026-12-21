@@ -139,6 +139,7 @@ export default async function Home() {
               <span><i className="dot dot-founder" />founder</span>
               <span><i className="dot dot-engineer" />engineer</span>
             </div>
+            <p className="map-note">The map is a sample of some members, not all of them.</p>
           </div>
 
           <div className="panel">

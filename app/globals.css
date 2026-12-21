@@ -1496,3 +1496,9 @@ html[data-theme="dark"] .cta:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.map-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
